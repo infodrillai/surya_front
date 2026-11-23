@@ -30,10 +30,12 @@ export default function DocForm({ config, doc, open, onClose }) {
   const notify = useUiStore((s) => s.notify);
   const { isAdmin, companyState, user } = useAuthStore();
   const masters = useMasterMaps();
-  const { data: finishedCost = {} } = useFinishedCost(!!config.usesFinishedCost);
+  const { data: finishedCost = {} } = useFinishedCost(!!config.usesFinishedCost || !!config.stageBatch);
   const registry = useRef({});
   const loadedKey = useRef(null);
   const [tab, setTab] = useState(0);
+  const [rowsLoading, setRowsLoading] = useState(false);
+  const [rowsError, setRowsError] = useState('');
 
   const schema = useMemo(() => buildSchema(config), [config]);
   const form = useForm({ resolver: zodResolver(schema), defaultValues: buildDefaults(config, doc) });
@@ -88,6 +90,8 @@ export default function DocForm({ config, doc, open, onClose }) {
       }
       if (!active) return;
       let d = buildDefaults(config, initial);
+      setRowsLoading(false);
+      setRowsError('');
       setDraftMessage('');
       draftSuppressed.current = false;
       if (quotation && !locked) {
@@ -129,20 +133,47 @@ export default function DocForm({ config, doc, open, onClose }) {
 
   // load BOM rows / order lines when the key fields change
   useEffect(() => {
-    if (!open || locked || !config.loadRows) return undefined;
+    if (!open || locked || !config.loadRows) {
+      setRowsLoading(false);
+      return undefined;
+    }
     const key = config.loadKey(values);
-    if (!key || key === loadedKey.current) return undefined;
+    if (!key) {
+      const hadLoadedRows = loadedKey.current !== null;
+      loadedKey.current = null;
+      setRowsLoading(false);
+      setRowsError('');
+      if (config.stageBatch && hadLoadedRows) {
+        (config.tables || []).forEach((table) => registry.current[table.name]?.([]));
+      }
+      return undefined;
+    }
+    if (key === loadedKey.current) return undefined;
+    let active = true;
+    if (config.stageBatch) {
+      setRowsLoading(true);
+      setRowsError('');
+    }
     const t = setTimeout(async () => {
-      loadedKey.current = key;
       try {
         const patch = await config.loadRows(values, { finishedCost });
+        if (!active) return;
         Object.entries(patch.tables || {}).forEach(([name, rows]) => registry.current[name]?.(rows));
         Object.entries(patch.top || {}).forEach(([k, v]) => form.setValue(k, v));
+        loadedKey.current = key;
       } catch (e) {
-        notify(e.message, 'error');
+        if (active) {
+          setRowsError(e.message || 'Could not load production inputs.');
+          notify(e.message, 'error');
+        }
+      } finally {
+        if (active && config.stageBatch) setRowsLoading(false);
       }
     }, 250);
-    return () => clearTimeout(t);
+    return () => {
+      active = false;
+      clearTimeout(t);
+    };
   }, [values, open, locked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const afterChange = async () => {
@@ -241,6 +272,10 @@ export default function DocForm({ config, doc, open, onClose }) {
   const tables = (config.tables || []).filter((t) => !t.showIf || t.showIf(values, { isNew, doc }));
   const banner = config.banner?.(values);
   const busy = save.isPending || act.isPending;
+  const hasPreviousStageRows = (values.items || []).some((row) =>
+    row.is_carried_in || row.source_stage === `Stage ${Number(config.stage) - 1}`
+  );
+  const hasEligiblePreviousStageBatches = (values.items || []).some((row) => row.source_batch);
 
   const tableView = (t) => {
     const err = tableError(t.name);
@@ -319,6 +354,11 @@ export default function DocForm({ config, doc, open, onClose }) {
         <Stack spacing={quotation ? 0.75 : 2}>
           {/* {locked && <Alert severity="info">This document is read-only{doc?.is_completed ? ' because it is completed. An Admin can reopen it.' : '.'}</Alert>} */}
           {banner && <Alert severity={banner.severity}>{banner.text}</Alert>}
+          {config.stageBatch && rowsLoading && <Alert severity="info">Loading recipe and available previous-stage batches…</Alert>}
+          {config.stageBatch && rowsError && <Alert severity="error">{rowsError}</Alert>}
+          {config.stageBatch && config.stage > 1 && values.product && !rowsLoading && !rowsError && hasPreviousStageRows && !hasEligiblePreviousStageBatches && (
+            <Alert severity="warning">No eligible previous-stage batches are available. Complete an upstream batch before completing this batch.</Alert>
+          )}
           {quotation && draftMessage && <Alert severity="info">{draftMessage}</Alert>}
           {config.header?.(values, doc)}
           <Box sx={{
@@ -326,19 +366,22 @@ export default function DocForm({ config, doc, open, onClose }) {
             gap: quotation ? 1 : 1.5,
             gridTemplateColumns: quotation
               ? { xs: '1fr', sm: 'repeat(2, 1fr)', md: '1.8fr 1.1fr 1fr 1fr 1.1fr' }
-              : {
-                xs: '1fr',
-                sm: 'repeat(2, 1fr)',
-                md: isWideForm ? 'repeat(4, 1fr)' : 'repeat(3, 1fr)',
-                lg: isWideForm ? 'repeat(5, 1fr)' : 'repeat(3, 1fr)',
-              },
+              : isBatch
+                ? { xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(4, 1fr)', lg: 'repeat(4, 1fr)' }
+                : {
+                  xs: '1fr',
+                  sm: 'repeat(2, 1fr)',
+                  md: isWideForm ? 'repeat(4, 1fr)' : 'repeat(3, 1fr)',
+                  lg: isWideForm ? 'repeat(5, 1fr)' : 'repeat(3, 1fr)',
+                },
             flexShrink: 0,
-            ...(config.mainFieldFontSize && {
-              '& .MuiInputBase-root, & .MuiInputLabel-root': { fontSize: config.mainFieldFontSize },
+            ...((isBatch || config.mainFieldFontSize) && {
+              '& .MuiInputBase-root, & .MuiInputLabel-root': { fontSize: config.mainFieldFontSize || '0.98rem' },
+              '& .MuiInputBase-input': { fontSize: config.mainFieldFontSize || '0.98rem' },
             }),
           }}>
             {main.map((f) => (
-              <Box key={f.name} sx={{ gridColumn: (f.type === 'textarea' || f.name === 'remarks' || f.name === 'sales_person') ? (quotation ? '1 / -1' : (isWideForm ? 'span 2' : '1 / -1')) : undefined }}>
+              <Box key={f.name} sx={{ gridColumn: (f.type === 'textarea' || f.name === 'remarks' || f.name === 'sales_person') ? (quotation ? '1 / -1' : (isBatch ? '1 / -1' : (isWideForm ? 'span 2' : '1 / -1'))) : undefined }}>
                 <Field f={{ ...f, readOnly: f.readOnly || (f.readOnlyOnEdit && !isNew), doctype: config.doctype, docname: doc?.name }} name={f.name} control={control} disabled={locked} setValue={setValue} getValues={getValues} />
               </Box>
             ))}
@@ -367,8 +410,19 @@ export default function DocForm({ config, doc, open, onClose }) {
             ) : (config.tableTabsEmpty ?? 'Choose a product to see its stages.') ? <Typography color="text.secondary">{config.tableTabsEmpty ?? 'Choose a product to see its stages.'}</Typography> : null
           ) : (
             tables.map((t) => (
-              <Box key={t.name} sx={{ flex: quotation ? 1 : undefined, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-                <Typography variant="subtitle2" sx={{ mb: quotation ? 0.25 : 1, fontSize: quotation ? '0.82rem' : undefined, fontWeight: 700 }}>{t.label}</Typography>
+              <Box key={t.name} sx={{
+                flex: quotation ? 1 : undefined,
+                minHeight: 0,
+                display: 'flex',
+                flexDirection: 'column',
+                ...(isBatch && {
+                  '& .MuiTableCell-root': { fontSize: '0.86rem' },
+                  '& .MuiTableCell-head': { fontSize: '0.86rem', fontWeight: 700 },
+                  '& .MuiInputBase-root': { fontSize: '0.86rem', height: 35 },
+                  '& .MuiInputBase-input': { fontSize: '0.86rem' },
+                }),
+              }}>
+                <Typography variant="subtitle2" sx={{ mb: quotation ? 0.25 : 1, fontSize: quotation ? '0.82rem' : (isBatch ? '0.94rem' : undefined), fontWeight: 700 }}>{t.label}</Typography>
                 {tableView(t)}
               </Box>
             ))
@@ -385,8 +439,12 @@ export default function DocForm({ config, doc, open, onClose }) {
                   gridTemplateColumns: {
                     xs: 'repeat(2, 1fr)',
                     sm: 'repeat(4, 1fr)',
-                    md: `repeat(${config.summaryColumns || Math.min(summary.length, 8)}, 1fr)`,
+                    md: isBatch ? `repeat(${Math.min(summary.length, 6)}, 1fr)` : `repeat(${config.summaryColumns || Math.min(summary.length, 8)}, 1fr)`,
                   },
+                  ...(isBatch && {
+                    '& .MuiInputBase-root, & .MuiInputLabel-root': { fontSize: '0.92rem' },
+                    '& .MuiInputBase-input': { fontSize: '0.92rem' },
+                  }),
                 }}
               >
                 {summary.map((f) => (

@@ -281,8 +281,8 @@ export default function AdminAnalytics() {
         </Box>
         <Box sx={{ p: { xs: 1.5, md: 2.5 }, bgcolor: '#f8fafc', borderTop: 1, borderColor: 'divider' }}>
           <Stack direction="row" alignItems="center" gap={1} sx={{ mb: 1.25 }}>
-            <ListFilter size={16} aria-hidden="true" />
-            <Typography variant="subtitle2">Filters</Typography>
+            {/* <ListFilter size={16} aria-hidden="true" />
+            <Typography variant="subtitle2">Filters</Typography> */}
             {filtersActive && <Button size="small" onClick={() => setFilters({})} sx={{ ml: 'auto' }}>Clear filters</Button>}
           </Stack>
           <Stack direction="row" useFlexGap gap={1} flexWrap="wrap" alignItems="center">

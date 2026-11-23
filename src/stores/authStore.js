@@ -21,7 +21,7 @@ export const useAuthStore = create((set, get) => ({
   hasRole: (allowed) => {
     if (get().isAdmin) return true;
     if (!allowed || !allowed.length) return true;
-    if (get().isSalesPerson && allowed.some((r) => ['Sales Person', 'CS Sales', 'Sales User'].includes(r))) {
+    if (get().isSalesPerson && allowed.some((r) => ['Sales Person', 'CS Sales'].includes(r))) {
       return true;
     }
     if (get().isStoreExecutive && allowed.includes('Store Executive')) return true;

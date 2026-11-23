@@ -39,6 +39,8 @@ export const ADMIN_MENU = [
       { label: 'Process', path: '/process', icon: TuneIcon },
       { label: 'Currencies', path: '/currency', icon: TuneIcon },
       { label: 'CNC Machines', path: '/cnc-machine', icon: FactoryIcon },
+      { label: 'Employee', path: '/employee', icon: PeopleIcon, roles: [ADMIN, PROD] },
+      { label: 'Rejection Reasons', path: '/rejection-reason', icon: TuneIcon, roles: [ADMIN] },
       { label: 'UOM', path: '/uom', icon: StraightenIcon },       
       { label: 'Charge', path: '/charge', icon: DescriptionIcon },     
       { label: 'Vendor', path: '/vendor', icon: HandshakeIcon },
@@ -57,6 +59,7 @@ export const ADMIN_MENU = [
       { label: 'Roll Coating', path: '/coating', icon: LayersIcon },
       { label: 'CNC Operations', path: '/cnc-machine-log', icon: FactoryIcon },
       { label: 'External Grinding', path: '/external-grinding', icon: HandshakeIcon },
+      { label: 'Rejection Entries', path: '/rejection-entry', icon: ReceiptIcon, roles: [ADMIN, PROD, 'PU Operator', 'Belt Operator'] },
     ],
   },
   {
@@ -82,6 +85,7 @@ export const ADMIN_MENU = [
       { label: 'Belt Production Report', path: '/belt-production-report', icon: AssessmentIcon },
       { label: 'PU Production Report', path: '/pu-production-report', icon: AssessmentIcon },
       { label: 'CNC & Operations Report', path: '/cnc-production-report', icon: FactoryIcon },
+      { label: 'Rejection Dashboard', path: '/rejection-dashboard', icon: AnalyticsIcon, roles: [ADMIN, PROD, 'PU Operator', 'Belt Operator'] },
     ],
   },
   {

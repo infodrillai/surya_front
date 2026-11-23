@@ -31,6 +31,16 @@ const sel = (name, label, options, x = {}) => ({ name, label, type: 'select', op
 const ro = (f) => ({ ...f, readOnly: true });
 const sum = (f) => ({ ...f, readOnly: true, summary: true, default: () => 0 });
 const status = { field: 'is_completed', label: 'Status', type: 'doc-status' };
+const employeeField = (department) => link('employee', 'Employee / Operator', 'Employee', {
+  filter: (row) => {
+    const value = String(row.department || '').toLowerCase();
+    const aliases = { PU: ['pu'], CNC: ['cnc', 'grind'], Belt: ['belt', 'bond', 'coat', 'roll'] }[department] || [];
+    return row.status === 'Active' && (!department || aliases.some((part) => value.includes(part)));
+  },
+});
+const rejectionReasonField = () => link('rejection_reason', 'Rejection Reason', 'Rejection Reason', { filter: (row) => Number(row.is_active) === 1 });
+const rejectionStatuses = ['Pending Inspection', 'Rework', 'Scrap', 'Inspection Hold', 'Approved Rejection'];
+const productionRejectionStatuses = rejectionStatuses.filter((status) => status !== 'Approved Rejection');
 const workflowStatus = {
   field: 'status',
   label: 'Status',
@@ -141,6 +151,59 @@ const salesPerson = {
     col('mobile_no', 'Mobile'),
     col('status', 'Status'),
   ],
+};
+
+const employee = {
+  doctype: 'Employee', master: true, title: 'Employee', plural: 'Employees',
+  subtitle: 'Central factory employee directory used by production and rejection records.',
+  fields: [
+    t('employee_name', 'Employee Name', { required: true }),
+    t('department', 'Department', { required: true }),
+
+    t('mobile_no', 'Mobile Number'),
+    t('email', 'Email'),
+    { name: 'joining_date', label: 'Joining Date', type: 'date' },
+    sel('employee_type', 'Employee Type', ['Permanent', 'Contract', 'Temporary', 'Other']),
+    sel('status', 'Status', ['Active', 'Inactive'], { default: () => 'Active', required: true }),
+    { name: 'remarks', label: 'Remarks', type: 'textarea' },
+  ],
+  columns: [col('name', 'Employee ID'), col('employee_name', 'Name'), col('department', 'Department'), col('mobile_no', 'Mobile'), col('status', 'Status')],
+};
+
+const rejectionReason = {
+  doctype: 'Rejection Reason', master: true, title: 'Rejection Reason', plural: 'Rejection Reasons',
+  fields: [t('reason_name', 'Reason', { required: true }), { name: 'description', label: 'Description', type: 'textarea' }, { name: 'is_active', label: 'Active', type: 'check', default: () => 1 }],
+  columns: [col('reason_name', 'Reason'), col('description', 'Description'), col('is_active', 'Active')],
+};
+
+const rejectionEntry = {
+  doctype: 'Rejection Entry', title: 'Rejection Entry', plural: 'Rejection Entries',
+  createDisabled: true, deleteDisabled: true,
+  subtitle: 'Centralized rejection history linked to the production operation that recorded it.',
+  fields: [
+    date('rejection_date', 'Rejection Date', { required: true }), t('department', 'Department', { required: true }),
+    sel('production_type', 'Production Type', ['Belt Production', 'PU Production', 'Bonding', 'Roll Formation', 'Coating', 'CNC Parting', 'CNC Operation', 'External Grinding'], { required: true }),
+    t('production_reference', 'Production Order / Job Reference'), link('product', 'Product', 'Product'), t('batch_id', 'Batch ID'),
+    link('process', 'Process / Operation', 'Process'), link('machine', 'Machine', 'CNC Machine'), employeeField(),
+    sel('shift', 'Shift', ['Morning', 'Evening', 'Night']),
+    num('input_qty', 'Input Quantity', { min: 0 }), num('good_qty', 'Good Quantity', { min: 0 }), num('rejected_qty', 'Rejected Quantity', { min: 0, required: true }), num('pending_qty', 'Pending Quantity', { min: 0 }),
+    link('uom', 'UOM', 'UOM'), rejectionReasonField(), sel('rejection_status', 'Rejection Status', rejectionStatuses, { default: () => 'Pending Inspection', required: true }),
+    ro(t('source_doctype', 'Source DocType')), ro(t('source_name', 'Source Document')),
+    { name: 'remarks', label: 'Remarks', type: 'textarea' }, { name: 'attachment', label: 'Attachment / Image', type: 'image', minWidth: 250 },
+  ],
+  compute: (v) => {
+    const input = Number(v.input_qty) || 0;
+    return { top: input ? { pending_qty: Math.max(0, input - (Number(v.good_qty) || 0) - (Number(v.rejected_qty) || 0)) } : {} };
+  },
+  validate: (v) => {
+    const e = {};
+    const input = Number(v.input_qty) || 0;
+    const total = (Number(v.good_qty) || 0) + (Number(v.rejected_qty) || 0) + (Number(v.pending_qty) || 0);
+    if ((Number(v.rejected_qty) || 0) > 0 && !input) e.input_qty = 'Enter Input Quantity when recording rejected quantity.';
+    if (input && total > input) e.input_qty = 'Good + Rejected + Pending cannot exceed Input.';
+    return e;
+  },
+  columns: [col('name', 'Rejection ID'), col('rejection_date', 'Date', 'date'), col('department', 'Department'), col('production_type', 'Production Type'), col('product', 'Product'), col('employee', 'Employee'), col('rejected_qty', 'Rejected Qty', 'number'), col('rejection_reason', 'Reason'), col('rejection_status', 'Status')],
 };
 
 // ---- Product (with its BOM inside) -----------------------------------------
@@ -640,66 +703,82 @@ const stageRows = (stage) => async (v) => {
     tables: { items: r.items, ...(stage === 3 ? { charges: r.charges } : {}) },
   };
 };
-const itemFields = [
+const itemFields = (stage) => [
+ 
   link('process', 'Process', 'Process', { readOnly: true, minWidth: 200 }),
   link('product', 'Product', 'Product', { readOnly: true, minWidth: 280 }),
-  ro(num('per_unit_utilization', 'Per unit', { dp: 4, minWidth: 75 })),
-  ro(num('total_utilization', 'Estimate', { dp: 4, minWidth: 75 })),
-  num('actual_utilization', 'Actual used', { minWidth: 80 }),
-  ro(cur('unit_price', 'Unit price', { dp: 4, minWidth: 80 })),
-  ro(cur('actual_amount', 'Actual amount', { minWidth: 85 })),
-  cur('extra_cost', 'Extra cost / pc', { minWidth: 80 }),
+  ro(num('per_unit_utilization', 'Per unit', { dp: 5, fixedDp: 5, minWidth: 75 })),
+  ro(num('total_utilization', 'Estimate', { dp: 5, fixedDp: 5, minWidth: 75 })),
+  num('actual_utilization', 'Quantity', { dp: 5, fixedDp: 5, minWidth: 80 }),
+  ro(cur('unit_price', 'Unit price', { dp: 5, fixedDp: 5, minWidth: 80 })),
+  ro(cur('actual_amount', 'Actual amount', { dp: 5, fixedDp: 5, minWidth: 85 })),
+  cur('extra_cost', 'Extra cost / pc', { dp: 5, fixedDp: 5, minWidth: 80 }),
 ];
-
 const STAGE_TITLES = { 1: 'Stage 1 (Insert Making) batch', 2: 'Stage 2 (PU Casting) batch', 3: 'Stage 3 (CNC Machine) batch' };
 const STAGE_PLURALS = { 1: 'Stage 1 (Insert Making) batches', 2: 'Stage 2 (PU Casting) batches', 3: 'Stage 3 (CNC Machine) batches' };
 
 const stageConfig = (stage) => ({
   doctype: `Stage ${stage} Batch`,
+  stageBatch: true,
+  stage,
   title: STAGE_TITLES[stage] || `Stage ${stage} batch`,
   plural: STAGE_PLURALS[stage] || `Stage ${stage} batches`,
   completable: true,
   summaryTitle: 'Live cost',
-  mainFieldFontSize: stage === 2 ? '1.06rem' : undefined,
+  mainFieldFontSize: '0.98rem',
   fields: [
     link('product', stage === 3 ? 'Finished product' : 'Product to produce', 'Product', {
       required: true,
       minWidth: 240,
-      filter: (r) => r.product_type !== 'Raw' && Number(r.total_steps) >= stage && !(stage === 1 && r.product_type === 'Finished' && r.finished_good_type === 'Belt'),
+      filter: (r) => r.product_type !== 'Raw' && r.finished_good_type !== 'Belt' && Number(r.total_steps) >= stage,
     }),
     //t('production_code', 'Production Code'),
     num('quantity', 'Quantity produced', { positive: true }),
-    ...(stage === 2 ? [num('size', 'Size', { positive: true, hidden: true })] : []),
+    ...(stage === 2 ? [num('size', 'Size', { hidden: true })] : []),
     date('posting_date', 'Date'),
-    t('operator', 'Operator / Worker'),
+    link('operation', 'Process / Operation', 'Process'),
+    employeeField('PU'),
     link('machine', 'Machine', 'CNC Machine', { filter: (r) => r.status === 'Active' }),
     sel('shift', 'Shift', ['Morning', 'Evening', 'Night'], { default: () => 'Morning' }),
-    
-    ...(stage === 1 ? [num('weight_per_piece', 'Weight per piece', { positive: true }), ro(num('wastage_qty', 'Wastage (to scrap)', { dp: 4 }))] : []),
+
+    ...(stage === 1 ? [
+      num('weight_per_piece', 'Weight per piece', { positive: true }),
+      link('wastage_product', 'Wastage material', 'Product', { readOnly: true }),
+      ro(num('wastage_qty', 'Wastage (to scrap)', { dp: 5, fixedDp: 5 })),
+    ] : []),
     ...(stage === 3 ? [num('tooling_percent', 'Tooling cost %', { max: 100 }),] : []),
-    num('rejection_percent', stage === 3 ? 'Rejection %' : 'Rejection %', { max: 99.99 }),
-    sum(cur('carried_cost', 'Carried cost')), sum(cur('added_cost', 'Added cost')),
-    ...(stage === 3 ? [sum(cur('tooling_amount', 'Tooling cost'))] : []),
-    sum(cur('rejection_amount', 'Rejection')), sum(cur('batch_total', 'Batch total')), sum(cur('unit_cost', 'Unit cost', { dp: 3 })),
+    num('rejection_percent', 'Rejection %', { max: 99.99 }),
+    rejectionReasonField(),
+    sel('rejection_status', 'Rejection Status', productionRejectionStatuses, { default: () => 'Pending Inspection' }),
+    sum(cur('carried_cost', 'Carried cost', { dp: 5 })), sum(cur('added_cost', 'Added cost', { dp: 5 })),
+    ...(stage === 3 ? [sum(cur('tooling_amount', 'Tooling cost', { dp: 5 }))] : []),
+    sum(cur('rejection_amount', 'Rejection', { dp: 5 })), sum(cur('batch_total', 'Batch total', { dp: 5 })), sum(cur('unit_cost', 'Unit cost', { dp: 5 })),
     t('remarks', 'Remarks'),
     //ro(t('status', 'Status')),
   ],
   tables: [
-    { name: 'items', label: stage === 1 ? 'Insert / Raw materials' : stage === 2 ? 'Consumption (carried-in + raw)' : 'Carried-in stock ', fields: stage === 2 ? itemFields.map((field) => {
-      if (!['number', 'currency'].includes(field.type)) return field;
-      return {
-        ...field,
-        label: field.name === 'unit_price' ? 'Unit cost' : field.label,
-        fixedDp: 5,
-      };
-    }) : itemFields, noAdd: true },
-    ...(stage === 3 ? [{ name: 'charges', label: 'Charges', noAdd: true, fields: [link('charge', 'Charge', 'Charge', { readOnly: true }), cur('per_unit_price', 'Per unit'), { name: 'in_tooling_base', label: 'In tooling base', type: 'check' }, ro(cur('amount', 'Amount'))] }] : []),
+    {
+      name: 'items',
+      label: stage === 1 ? 'Insert / Raw materials' : stage === 2 ? 'Raw material consumption' : 'Finishing charges',
+      empty: stage > 1 ? 'No previous-stage batches are available yet.' : 'Add materials for this production stage.',
+      fields: itemFields(stage).map((field) => {
+        if (!['number', 'currency'].includes(field.type)) return field;
+        return {
+          ...field,
+          label: (stage === 2 && field.name === 'unit_price') ? 'Unit cost' : field.label,
+          dp: 5,
+          fixedDp: 5,
+        };
+      }),
+      noAdd: true,
+    },
+    ...(stage === 3 ? [{ name: 'charges', label: 'Charges', noAdd: true, fields: [link('charge', 'Charge', 'Charge', { readOnly: true }), cur('per_unit_price', 'Per unit', { dp: 5, fixedDp: 5 }), { name: 'in_tooling_base', label: 'In tooling base', type: 'check' }, ro(cur('amount', 'Amount', { dp: 5, fixedDp: 5 }))] }] : []),
   ],
 
   // one calculation, shared with the tests (extra cost, tooling and rejection are all inside stageCalc)
-  compute: (v) => stageCalc(stage, v),
+  compute: (v, ctx) => stageCalc(stage, v, ctx),
 
-  loadKey: (v) => (v.product && Number(v.quantity) > 0 ? (stage === 2 ? `${v.product}|${v.quantity}|${v.size || ''}` : `${v.product}|${v.quantity}`) : null),
+  loadKey: (v) => (v.product ? `${v.product}|${v.quantity || 0}` : null),
   loadRows: stageRows(stage),
   columns: [col('name', 'Batch No'), col('product', 'Product'), col('quantity', 'Quantity', 'number'), col('machine', 'Machine'), col('operator', 'Operator'), col('shift', 'Shift'), col('unit_cost', 'Unit cost', 'currency'), col('batch_total', 'Batch total', 'currency'), status],
   // Validate numeric fields to avoid NaN when saving/completing
@@ -718,15 +797,9 @@ export const STAGE_CONFIGS = [stageConfig(1), stageConfig(2), stageConfig(3)];
 
 // ---- Sales -----------------------------------------------------------------
 const finished = (r) => r.product_type === 'Finished';
-
-//   } catch (e) {
-//     console.warn('Unable to fetch product info for', product, e);
-//     return {};
-//   }
-// };
 const belowBanner = (v) => (v.below_cost ? { severity: 'warning', text: 'One or more rows are priced below production cost.' } : null);
 
-// ---- Sales Order line calc — mirrors quotation: rate from cost+PR, amount = qty*rate*(1+gst)*(1-discount) ----
+// ---- Sales Order line calc ----
 const soLineCalc = (row) => {
   const cost = Number(row.production_cost) || 0;
   const pr = Number(row.pr) || 0;
@@ -777,8 +850,6 @@ const salesRow = [
   { ...ro(cur('last_selling_price', 'Last Sold', { dp: 2 })), minWidth: 75 },
   { ...ro(cur('amount', 'Amount')), minWidth: 75 },
 ];
-
-
 
 
 // ---- Quotation-specific row ---------------------------------------------------
@@ -832,10 +903,6 @@ const quotationRow = [
   { ...ro(cur('last_selling_price', 'Last Sold', { dp: 2 })), minWidth: 65 },
   { ...ro(cur('amount', 'Amount')), minWidth: 75 },
 ];
-
-
-
-
 // --- quotation -----------------------------------------------------------------
 const quotation = {
   doctype: 'Quotation',
@@ -1141,8 +1208,6 @@ const quotation = {
   ],
 
 };
-
-
 enhanceQuotation(quotation);
 
 // ---- Sales Order: module-level dialog state (shared across actions) ----------
@@ -1162,10 +1227,7 @@ async function openQtyDialog(orderId, pendingItems) {
   });
 }
 
-/**
- * SalesOrderQtyDialogHost – mount this once in the app tree (e.g. in App.jsx).
- * It listens for the custom event and renders the QtyDialog.
- */
+
 export function SalesOrderQtyDialogHost() {
   const [open, setOpen] = React.useState(false);
   const [orderId, setOrderId] = React.useState('');
@@ -1562,6 +1624,7 @@ export function ReturnDialogHost() {
   return <ReturnDialog open={open} dispatchName={dispatchName} onClose={handleClose} />;
 }
 
+//----------dispatch------------------
 const dispatch = {
   doctype: 'Dispatch',
   title: 'Dispatch',
@@ -1702,7 +1765,7 @@ const dispatch = {
     col('name', 'Dispatch No'),
     col('sales_order', 'Sales order'),
     col('customer', 'Customer'),
-    col('dispatch_date', 'Date', 'date'),    
+    col('dispatch_date', 'Date', 'date'),
     col('grand_total', 'Grand Total', 'currency'),
     col('dispatch_status', 'Status', 'dispatch-status'),
 
@@ -1806,6 +1869,7 @@ const customerReturn = {
   ],
 };
 
+//-----------good receipt--------------------------
 const goodsReceipt = {
   doctype: 'Goods Receipt',
   title: 'Goods Receipt',
@@ -1883,11 +1947,14 @@ const goodsReceipt = {
   ],
 };
 
+
+//------------------inventory---------------------
 const inventory = {
   doctype: 'Inventory', title: 'Stock', plural: 'Inventory by stage', readOnlyList: true, subtitle: 'Quantity and weighted-average price per product and stage.',
   fields: [], columns: [col('product', 'Product'), col('stage', 'Stage'), col('stock', 'Stock', 'number'), col('unit_price', 'Unit price', 'currency'), col('total_amount', 'Value', 'currency')],
 };
 
+//-----------------CNCmachine--------------------------
 const cncMachine = {
   doctype: 'CNC Machine',
   master: true,
@@ -1910,6 +1977,7 @@ const cncMachine = {
   ],
 };
 
+//--------------cncmachine log-----------------
 const cncMachineLog = {
   doctype: 'CNC Machine Log',
   title: 'CNC Operation Tracking',
@@ -1924,16 +1992,17 @@ const cncMachineLog = {
       'Operation 3: Side Shaping 2',
       'Operation 4: Other',
     ], { required: true, default: () => 'Operation 1: Parting' }),
+    link('operation', 'Process / Operation', 'Process'),
     link('product', 'Product', 'Product', { required: true }),
     t('production_batch', 'Production Batch Ref'),
-    t('operator', 'Operator / Worker'),
+    employeeField('CNC'),
     sel('shift', 'Shift', ['Morning', 'Evening', 'Night'], { default: () => 'Morning' }),
     num('input_qty', 'Input Quantity', { positive: true, required: true }),
-    num('accepted_qty', 'Accepted Quantity', { positive: true, required: true }),
+    num('accepted_qty', 'Accepted Quantity', { min: 0, required: true }),
     num('rejected_qty', 'Rejected Quantity', { min: 0 }),
     ro(num('pending_qty', 'Pending Quantity')),
-    t('rejection_reason', 'Rejection Reason'),
-    sel('rejection_status', 'Rejection Status', ['Scrap', 'Rework', 'Inspection Hold'], { default: () => 'Scrap' }),
+    rejectionReasonField(),
+    sel('rejection_status', 'Rejection Status', productionRejectionStatuses, { default: () => 'Pending Inspection' }),
     { name: 'remarks', label: 'Remarks', type: 'textarea' },
   ],
   compute: (v) => {
@@ -1968,6 +2037,7 @@ const cncMachineLog = {
   ],
 };
 
+//---------------external grinding log-------------------
 const externalGrindingLog = {
   doctype: 'External Grinding Log',
   title: 'External Grinding Tracking',
@@ -1980,12 +2050,17 @@ const externalGrindingLog = {
     t('challan_no', 'Challan / Dispatch Note #'),
     date('outward_date', 'Sent Date', { required: true }),
     num('sent_qty', 'Sent Qty', { positive: true, required: true }),
-    link('uom', 'UOM', 'UOM', { default: () => 'PCS' }),
+    link('uom', 'UOM', 'UOM'),
     date('inward_date', 'Received Date'),
+    employeeField('CNC'),
+    link('machine', 'Internal Machine', 'CNC Machine', { filter: (r) => r.status === 'Active' }),
+    link('process', 'Process / Operation', 'Process'),
+    sel('shift', 'Shift', ['Morning', 'Evening', 'Night']),
     num('accepted_qty', 'Accepted / Good Qty', { min: 0 }),
     num('rejected_qty', 'Rejected Qty', { min: 0 }),
     ro(num('pending_qty', 'Pending with Vendor')),
-    t('rejection_reason', 'Rejection Reason / Notes'),
+    rejectionReasonField(),
+    sel('rejection_status', 'Rejection Status', productionRejectionStatuses, { default: () => 'Pending Inspection' }),
     sel('grinding_status', 'Status', ['Dispatched', 'Partially Received', 'Completed', 'Cancelled'], { default: () => 'Dispatched' }),
     { name: 'remarks', label: 'Remarks', type: 'textarea' },
   ],
@@ -2020,6 +2095,7 @@ const externalGrindingLog = {
   ],
 };
 
+//--------------bondinglog----------------
 const bondingLog = {
   doctype: 'Bonding Log',
   title: 'Bonding Production Log',
@@ -2035,11 +2111,25 @@ const bondingLog = {
     num('nylon_powder_kg', 'Nylon Powder Consumed (KG)', { positive: true }),
     num('bonding_output_kg', 'Bonding Output (KG)', { positive: true, required: true }),
     link('machine', 'Machine', 'CNC Machine', { filter: (r) => r.status === 'Active' }),
-    t('operator', 'Operator / Worker'),
+    link('operation', 'Process / Operation', 'Process'),
+    employeeField('Belt'),
     sel('shift', 'Shift', ['Morning', 'Evening', 'Night'], { default: () => 'Morning' }),
+    num('input_qty', 'Input Quantity', { min: 0 }),
+    num('good_qty', 'Good Quantity', { min: 0 }),
+    num('rejected_qty', 'Rejected Quantity', { min: 0 }),
+    ro(num('pending_qty', 'Pending Quantity')),
+    link('uom', 'UOM', 'UOM'),
+    rejectionReasonField(),
+    sel('rejection_status', 'Rejection Status', productionRejectionStatuses, { default: () => 'Pending Inspection' }),
     t('target_roll_id', 'Allocated Roll ID / Downstream Roll'),
     { name: 'remarks', label: 'Remarks', type: 'textarea' },
   ],
+  compute: (v) => {
+    const input = Number(v.input_qty) || 0;
+    const rejected = Number(v.rejected_qty) || 0;
+    const good = Number(v.good_qty) || (input ? Math.min(Number(v.bonding_output_kg) || 0, Math.max(0, input - rejected)) : 0);
+    return { top: input ? { good_qty: good, pending_qty: Math.max(0, input - good - rejected) } : {} };
+  },
   columns: [
     col('name', 'Log ID'),
     col('production_date', 'Date', 'date'),
@@ -2051,6 +2141,8 @@ const bondingLog = {
   ],
 };
 
+
+//----------------coating log-------------------
 const coatingLog = {
   doctype: 'Coating Log',
   title: 'Roll-wise Coating Log',
@@ -2065,15 +2157,26 @@ const coatingLog = {
     ro(num('coating_total_kg', 'Total Chemical (KG)')),
     num('roll_meters_coated', 'Meters Coated', { positive: true, required: true }),
     link('machine', 'Machine', 'CNC Machine', { filter: (r) => r.status === 'Active' }),
-    t('operator', 'Operator / Worker'),
+    link('process', 'Process / Operation', 'Process'),
+    employeeField('Belt'),
+    num('input_qty', 'Input Quantity', { min: 0 }),
+    num('good_qty', 'Good Quantity', { min: 0 }),
+    num('rejected_qty', 'Rejected Quantity', { min: 0 }),
+    ro(num('pending_qty', 'Pending Quantity')),
+    link('uom', 'UOM', 'UOM'),
+    rejectionReasonField(),
+    sel('rejection_status', 'Rejection Status', productionRejectionStatuses, { default: () => 'Pending Inspection' }),
     sel('shift', 'Shift', ['Morning', 'Evening', 'Night'], { default: () => 'Morning' }),
     { name: 'remarks', label: 'Remarks', type: 'textarea' },
   ],
   compute: (v) => {
+    const input = Number(v.input_qty) || 0;
+    const good = Number(v.good_qty) || (input ? Math.min(Number(v.roll_meters_coated) || 0, Math.max(0, input - rejected)) : 0);
+    const rejected = Number(v.rejected_qty) || 0;
     const hub = Number(v.hub_1046m_kg) || 0;
     const cl = Number(v.cl_501_kg) || 0;
     const tolnue = Number(v.tolnue_kg) || 0;
-    return { top: { coating_total_kg: hub + cl + tolnue } };
+    return { top: { coating_total_kg: hub + cl + tolnue, ...(input ? { good_qty: good, pending_qty: Math.max(0, input - good - rejected) } : {}) } };
   },
   columns: [
     col('name', 'Log ID'),
@@ -2086,6 +2189,7 @@ const coatingLog = {
   ],
 };
 
+//----------------shortage claim------------------------
 const shortageClaim = {
   doctype: 'Purchase Shortage Claim',
   title: 'Shortage & Credit Claim',
@@ -2124,12 +2228,14 @@ export const RESOURCES = {
   '/currency': currency,
   '/quotation-currency': currency,
   '/sales-person': salesPerson,
+  '/employee': employee,
+  '/rejection-reason': rejectionReason,
+  '/rejection-entry': rejectionEntry,
   '/uom': uom, '/product': product, '/category': category, '/process': process, '/purchase': purchase,
   '/quotation': quotation, '/sales-order': salesOrder, '/vendor': vendor, '/customer': customer,
   '/charge': charge, '/dispatch': dispatch, '/customer-return': customerReturn, '/goods-receipt': goodsReceipt,
   '/cnc-machine': cncMachine,
   '/cnc-machine-log': cncMachineLog,
-  '/external-grinding': externalGrindingLog,
   '/bonding': bondingLog,
   '/coating': coatingLog,
   '/shortage-claim': shortageClaim,

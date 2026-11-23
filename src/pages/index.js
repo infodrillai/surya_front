@@ -15,6 +15,7 @@ export { default as Purchase } from './purchase/Purchase';
 // Production
 export { default as BatchPage } from './production/BatchPage';
 export { default as BeltBatchPage } from './production/BeltBatchPage';
+export { default as ExternalGrindingPage } from './production/ExternalGrindingPage';
 
 // Masters
 export { default as UserManagementPage } from './masters/UserManagementPage';

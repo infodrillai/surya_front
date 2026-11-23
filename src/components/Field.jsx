@@ -8,6 +8,8 @@ import { fmtNum } from '../lib/format';
 
 /** Human label for a master record in dropdowns. */
 export const labelOf = (master, r) => {
+  if (master === 'Employee') return `${r.employee_name || r.name} (${r.name})`;
+  if (master === 'Rejection Reason') return r.reason_name || r.name;
   if (master === 'Product') {
     const ratioPart = r.ratio != null ? ` (Ratio: ${r.ratio})` : '';
     const compPart = r.competitor_company_code ? ` [Comp: ${r.competitor_company_code}]` : '';
@@ -258,7 +260,8 @@ function MasterLink({ f, rf, error, disabled, rowPath, setValue, getValues }) {
     }
     const optSet = new Set(list.map((r) => r.name));
     if (rf.value && !optSet.has(rf.value)) {
-      list = [{ name: rf.value, currency_name: rf.value }, ...list];
+      const historical = rows.find((r) => r.name === rf.value);
+      list = [historical || { name: rf.value, currency_name: rf.value }, ...list];
     }
     return {
       options: list.map((r) => r.name),

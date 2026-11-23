@@ -611,7 +611,7 @@ export function beltStageCalc(stage, v) {
     }
 
     // Auto-fill carried-in row unit_price from previous stage cost (only if currently 0)
-    if (r.is_carried_in && stage > 1 && price === 0) {
+    if (r.is_carried_in && !r.source_batch && stage > 1 && price === 0) {
       const prevStage = stage - 1;
       const actualPrevCost = _latestStageUnitCosts[prevStage];
       if (actualPrevCost > 0) {
@@ -648,7 +648,7 @@ export function beltStageCalc(stage, v) {
       actual_amount: actualAmount,
     };
 
-    if (r.is_carried_in) {
+    if (r.is_carried_in || r.source_batch) {
       carried += actualAmount;
     } else {
       added += actualAmount;
@@ -716,222 +716,20 @@ export function beltStageCalc(stage, v) {
  * @param {1|2|3|4} stage
  */
 export const beltStageRows = (stage) => async (values) => {
-  const productName = values.product;
-  let bom = null;
-  let product = null;
-
-  if (productName) {
-    try {
-      product = await db.table('Product').get(productName);
-    } catch (_) {}
-    if (!product) {
-      try { product = await getDoc('Product', productName); } catch (_) {}
-    }
-    try { bom = await db.table('Belt Production').get(productName); } catch (_) {}
-    if (!bom) {
-      try { bom = await getDoc('Belt Production', productName); } catch (_) {}
-    }
-    // Continue supporting recipes not yet copied by the backend migration.
-    if (!bom) {
-      try { bom = await db.table('BOM').get(productName); } catch (_) {}
-    }
-    if (!bom) {
-      try { bom = await getDoc('BOM', productName); } catch (_) {}
-    }
-  }
-
-  const qty = n(values.quantity || values.planned_quantity || 100);
-  const holes = n(values.holes || product?.hole || 0);
-
-  if (bom) {
-    let stageItems = [];
-    let stageCharges = [];
-
-    if (stage === 1) {
-      const rows = bom.stage1_items?.length ? bom.stage1_items : bom.belt_p1_items || [];
-      stageItems = await Promise.all(
-        rows.map(async (r) => {
-          let p = null;
-          if (r.product) {
-            try { p = await db.table('Product').get(r.product); } catch (_) {}
-            if (!p) {
-              try { p = await getDoc('Product', r.product); } catch (_) {}
-            }
-          }
-          const uom = r.uom || p?.uom || '';
-          const isFabric = isFabricItem(r.product, uom);
-          const perUnit = n(r.per_unit_utilization);
-          const total = isFabric ? perUnit * qty : (perUnit * qty) / 1000;
-          const poRate = await getProductPurchaseRate(r.product);
-          const unitPrice = poRate || n(r.unit_price) || n(p?.last_purchase_rate) || n(p?.standard_rate) || n(p?.valuation_rate) || 0;
-          return {
-            process: r.process || 'Process 1: Roll Creation',
-            product: r.product,
-            uom,
-            per_unit_utilization: perUnit,
-            total_utilization: total,
-            actual_utilization: total,
-            unit_price: unitPrice,
-            actual_amount: total * unitPrice,
-            is_carried_in: false,
-          };
-        })
-      );
-    } else if (stage === 2) {
-      const rows = bom.stage2_items?.length ? bom.stage2_items : bom.belt_p2_items || [];
-      const sizeVal = n(values.size || product?.size || 0);
-      stageItems = await Promise.all(
-        rows.map(async (r) => {
-          let p = null;
-          if (r.product) {
-            try { p = await db.table('Product').get(r.product); } catch (_) {}
-            if (!p) {
-              try { p = await getDoc('Product', r.product); } catch (_) {}
-            }
-          }
-          const ratio = n(r.ratio) || 1;
-          const perUnit = sizeVal > 0 && ratio > 0 ? sizeVal / ratio : ratio;
-          const total = perUnit * qty;
-          const poRate = await getProductPurchaseRate(r.product);
-          const unitPrice = poRate || n(r.unit_price) || n(p?.last_purchase_rate) || n(p?.standard_rate) || n(p?.valuation_rate) || 0;
-          return {
-            process: r.process || 'Process 2: Roll Sizing',
-            product: r.product,
-            ratio,
-            per_unit_utilization: perUnit,
-            total_utilization: total,
-            actual_utilization: total,
-            unit_price: unitPrice,
-            actual_amount: total * unitPrice,
-            is_carried_in: false,
-          };
-        })
-      );
-    } else if (stage === 3) {
-      const rows = bom.stage3_items?.length ? bom.stage3_items : bom.belt_p3_items || [];
-      stageItems = await Promise.all(
-        rows.map(async (r) => {
-          let p = null;
-          if (r.product) {
-            try { p = await db.table('Product').get(r.product); } catch (_) {}
-            if (!p) {
-              try { p = await getDoc('Product', r.product); } catch (_) {}
-            }
-          }
-          const ratio = n(r.ratio) || 1;
-          const calcType = r.calculation_type || 'Quantity';
-          const perUnit = calcType === 'Hole' ? holes * ratio : ratio;
-          const total = perUnit * qty;
-          const poRate = await getProductPurchaseRate(r.product);
-          const unitPrice = poRate || n(r.unit_price) || n(p?.last_purchase_rate) || n(p?.standard_rate) || n(p?.valuation_rate) || 0;
-          return {
-            process: r.process || 'Process 3: Roll Finished',
-            product: r.product,
-            calculation_type: calcType,
-            ratio,
-            per_unit_utilization: perUnit,
-            total_utilization: total,
-            actual_utilization: total,
-            unit_price: unitPrice,
-            actual_amount: total * unitPrice,
-            is_carried_in: false,
-          };
-        })
-      );
-    } else if (stage === 4) {
-      const rows = bom.stage4_charges?.length ? bom.stage4_charges : (bom.stage3_charges?.length ? bom.stage3_charges : bom.belt_p4_charges || []);
-      stageCharges = rows.map((c) => {
-        const rate = n(c.per_unit_price);
-        return {
-          process: 'Process 4: Charges',
-          charge: c.charge,
-          per_unit_price: rate,
-          rate,
-          calculation_basis: 'Per Piece',
-          quantity: qty,
-          amount: qty * rate,
-        };
-      });
-    }
-
-    if (stage > 1) {
-      const prevStage = stage - 1;
-      const prevLabel = BELT_STAGE_LABELS[prevStage] || `Process ${prevStage}`;
-      const prevRate = await getPreviousStageUnitCost(prevStage, productName);
-
-      stageItems = [
-        {
-          process: prevLabel,
-          product: `${productName} (After ${prevLabel})`,
-          is_carried_in: true,
-          per_unit_utilization: 1,
-          total_utilization: qty,
-          actual_utilization: qty,
-          unit_price: prevRate,
-          actual_amount: qty * prevRate,
-          extra_cost: 0,
-        },
-        ...stageItems,
-      ];
-    }
-
-    return {
-      top: {
-        holes: (values.holes !== undefined && values.holes !== '' && values.holes !== null) ? values.holes : (product?.hole ?? ''),
-        length: (values.length !== undefined && values.length !== '' && values.length !== null) ? values.length : (product?.belt_length ?? ''),
-        width: (values.width !== undefined && values.width !== '' && values.width !== null) ? values.width : (product?.belt_width ?? ''),
-        size: (values.size !== undefined && values.size !== '' && values.size !== null) ? values.size : (product?.size ?? ''),
-        belt_type: product?.belt_type || values.belt_type || 'Grommed',
-      },
-      tables: {
-        items: stageItems,
-        charges: stageCharges,
-      },
-    };
-  }
-
-  // Fallback to existing logic if no BOM
-  const all = await loadBeltBatchRows(values);
-
-  let stageItems = (all.tables?.items || []).filter((item) => {
-    if (stage === 1) return item.process?.includes('1') || item.process?.includes('Roll');
-    if (stage === 2) return item.process?.includes('2') || item.process?.includes('Sizing');
-    if (stage === 3) return item.process?.includes('3') || item.process?.includes('Finishing');
-    if (stage === 4) return item.process?.includes('4') || item.process?.includes('Charges');
-    return true;
+  if (!values.product) return { tables: { items: [], charges: [] }, top: {} };
+  const result = await call('clssurya.api.get_stage_rows', {
+    product: values.product,
+    qty: values.quantity || 0,
+    stage,
+    size: values.size,
   });
-
-  if (stage > 1) {
-    const prevStage = stage - 1;
-    const prevLabel = BELT_STAGE_LABELS[prevStage] || `Process ${prevStage}`;
-    const prevRate = stage === 2 ? 65 : stage === 3 ? 110 : 135;
-    stageItems = [
-      {
-        process: prevLabel,
-        product: `${values.product || 'Belt'} (After ${prevLabel})`,
-        is_carried_in: true,
-        per_unit_utilization: 1,
-        total_utilization: qty,
-        actual_utilization: qty,
-        unit_price: prevRate,
-        actual_amount: qty * prevRate,
-        extra_cost: 0,
-      },
-      ...stageItems,
-    ];
-  }
-
   return {
     top: {
-      ...all.top,
-      holes: (values.holes !== undefined && values.holes !== '' && values.holes !== null) ? values.holes : (product?.hole ?? (all.top?.holes ?? '')),
-      length: (values.length !== undefined && values.length !== '' && values.length !== null) ? values.length : (product?.belt_length ?? (all.top?.length ?? '')),
-      width: (values.width !== undefined && values.width !== '' && values.width !== null) ? values.width : (product?.belt_width ?? (all.top?.width ?? '')),
-      size: (values.size !== undefined && values.size !== '' && values.size !== null) ? values.size : (product?.size ?? (all.top?.size ?? '')),
+      size: result.default_size ?? values.size,
     },
     tables: {
-      items: stageItems,
-      ...(stage === 4 ? { charges: all.tables?.charges || [] } : {}),
+      items: result.items || [],
+      charges: result.charges || [],
     },
   };
 };

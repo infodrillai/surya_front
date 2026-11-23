@@ -247,7 +247,7 @@ export default function CrudPage({ config, embedded = false }) {
             }}
             slotProps={{ htmlInput: { 'aria-label': 'Search' }, input: { startAdornment: <InputAdornment position="start"><SearchIcon fontSize="small" /></InputAdornment> } }}
           />
-          {!config.readOnlyList && (
+          {!config.readOnlyList && !config.createDisabled && (
             <Button
               size="small"
               variant="contained"
@@ -318,13 +318,13 @@ export default function CrudPage({ config, embedded = false }) {
                             {locked ? <VisibilityIcon sx={{ fontSize: 20 }} /> : <EditIcon sx={{ fontSize: 20 }} />}
                           </IconButton>
                         </Tooltip>
-                        <Tooltip title={locked ? 'Locked' : 'Delete'}>
+                        {!config.deleteDisabled && <Tooltip title={locked ? 'Locked' : 'Delete'}>
                           <span>
                             <IconButton size="small" sx={{ p: 0.35 }} color="error" disabled={locked} onClick={() => setDeleting(row)} aria-label="Delete">
                               <DeleteIcon sx={{ fontSize: 20 }} />
                             </IconButton>
                           </span>
-                        </Tooltip>
+                        </Tooltip>}
                       </TableCell>
                     )}
                   </TableRow>

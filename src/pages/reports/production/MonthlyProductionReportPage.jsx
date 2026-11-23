@@ -1273,33 +1273,7 @@ export default function MonthlyProductionReportPage() {
             </Select>
           </FormControl>
 
-          {/* Quick Date Presets */}
-          <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flex: '0 0 auto' }}>
-            <Chip
-              label="This Month"
-              size="small"
-              onClick={() => {
-                const now = new Date();
-                const pad = (n) => String(n).padStart(2, '0');
-                const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-                setFromDate(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`);
-                setToDate(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(end.getDate())}`);
-              }}
-              sx={{ cursor: 'pointer', fontSize: 11, fontWeight: 600, height: 30 }}
-            />
-            <Chip
-              label="Last 3 Months"
-              size="small"
-              onClick={() => {
-                const now = new Date();
-                const pad = (n) => String(n).padStart(2, '0');
-                const past = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
-                setFromDate(`${past.getFullYear()}-${pad(past.getMonth() + 1)}-01`);
-                setToDate(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`);
-              }}
-              sx={{ cursor: 'pointer', fontSize: 11, fontWeight: 600, height: 30 }}
-            />
-          </Stack>
+          
 
           {/* Clear Filters */}
           <Button

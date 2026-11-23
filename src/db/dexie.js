@@ -1,7 +1,7 @@
 import Dexie from 'dexie';
 
-export const MASTERS = ['UOM', 'Process', 'Category', 'Charge', 'Vendor', 'Customer', 'Product', 'BOM', 'Belt Production', 'Sales Person', 'Currency'];
-export const SCHEMA_VERSION = 6; // bump to force every browser to wipe and reload
+export const MASTERS = ['UOM', 'Process', 'Category', 'Charge', 'Vendor', 'Customer', 'Product', 'BOM', 'Belt Production', 'Sales Person', 'Currency', 'Employee', 'Rejection Reason'];
+export const SCHEMA_VERSION = 7; // bump to force every browser to wipe and reload
 
 /** One table per master (keyed by name) plus a meta table (versions, user, schemaVersion). */
 export const db = new Dexie('clssurya_erp');
@@ -18,6 +18,10 @@ db.version(3).stores({
   meta: 'key',
 });
 db.version(4).stores({
+  ...Object.fromEntries(['UOM', 'Process', 'Category', 'Charge', 'Vendor', 'Customer', 'Product', 'BOM', 'Belt Production', 'Sales Person', 'Currency'].map((m) => [m, 'name,modified'])),
+  meta: 'key',
+});
+db.version(5).stores({
   ...Object.fromEntries(MASTERS.map((m) => [m, 'name,modified'])),
   meta: 'key',
 });

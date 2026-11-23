@@ -28,7 +28,9 @@ import {
   PriceAnalysisPage,
   StorePage,
   MonthlyProductionReportPage,
+  ExternalGrindingPage,
 } from '../pages';
+import RejectionDashboardPage from '../pages/reports/production/RejectionDashboardPage';
 
 export const ROLES_BY_PATH = [...ADMIN_MENU, ...SALES_MENU, ...STORE_EXECUTIVE_MENU, ...PU_OPERATOR_MENU, ...BELT_OPERATOR_MENU]
   .flatMap((g) => g.items)
@@ -40,6 +42,7 @@ export const ROLES_BY_PATH = [...ADMIN_MENU, ...SALES_MENU, ...STORE_EXECUTIVE_M
 
 export const ADMIN_ONLY_PATHS = [
   '/user-management',
+  '/rejection-reason',
   '/sales-person',
   '/belt-production-report',
   '/pu-production-report',
@@ -120,10 +123,12 @@ export const staticRoutes = [
   { path: '/pu-production-report', element: PUProductionReportPage, guarded: true },
   { path: '/cnc-production-report', element: CncProductionReportPage, guarded: true },
   { path: '/monthly-production-report', element: MonthlyProductionReportPage, guarded: true },
+  { path: '/rejection-dashboard', element: RejectionDashboardPage, guarded: true },
   { path: '/customer-outstanding', element: CustomerOutstandingPage, guarded: true },
   { path: '/pending-order-analysis', element: PendingOrderAnalysisPage, guarded: true },
   { path: '/pending-dispatch-analysis', element: PendingDispatchAnalysisPage, guarded: false },
   { path: '/sales-person-report', element: SalesPersonWiseSalesReportPage, guarded: false },
   { path: '/price-analysis', element: PriceAnalysisPage, guarded: false },
+  { path: '/external-grinding', element: ExternalGrindingPage, guarded: true },
 ];
 

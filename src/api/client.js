@@ -111,10 +111,10 @@ export const deleteDoc = (doctype, name) => request(`${res(doctype)}/${encodeURI
 export async function runAction(doctype, name, action, args = {}) {
   if (doctype === 'Belt Batch') {
     if (action === 'complete') {
-      return await updateDoc('Belt Batch', name, { is_completed: 1 });
+      return await call('clssurya.api.set_belt_batch_completion', { name, is_completed: 1 });
     }
     if (action === 'reopen') {
-      return await updateDoc('Belt Batch', name, { is_completed: 0 });
+      return await call('clssurya.api.set_belt_batch_completion', { name, is_completed: 0 });
     }
   }
   if (doctype === 'Quotation' && action === 'reject') {

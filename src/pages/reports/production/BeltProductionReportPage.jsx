@@ -67,11 +67,20 @@ const REPORT_TABS = [
   '6. Manufacturing Cost',
 ];
 
+const STAGE_OPTIONS = [
+  { value: '', label: 'All Stages / Processes' },
+  { value: '1', label: 'Stage 1: Roll Creation' },
+  { value: '2', label: 'Stage 2: Belt Sizing' },
+  { value: '3', label: 'Stage 3: Belt Finishing' },
+  { value: '4', label: 'Stage 4: Charges' },
+];
+
 export default function BeltProductionReportPage() {
   const [tab, setTab] = useState(0);
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [selectedProduct, setSelectedProduct] = useState('');
+  const [selectedStage, setSelectedStage] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedBatchDetail, setSelectedBatchDetail] = useState(null);
   const [page, setPage] = useState(0);
@@ -85,13 +94,14 @@ export default function BeltProductionReportPage() {
     isError,
     error,
   } = useQuery({
-    queryKey: ['belt_production_report', fromDate, toDate, selectedProduct],
+    queryKey: ['belt_production_report', fromDate, toDate, selectedProduct, selectedStage],
     queryFn: async () => {
       try {
         const res = await call('clssurya.api.get_belt_production_report', {
           from_date: fromDate || undefined,
           to_date: toDate || undefined,
           product: selectedProduct || undefined,
+          stage: selectedStage || undefined,
         });
         if (res && res.success) {
           return res;
@@ -174,9 +184,15 @@ export default function BeltProductionReportPage() {
     return [...new Set(allBatches.map((b) => b.product).filter(Boolean))];
   }, [allBatches]);
 
-  // Filtered batches by text search
+  // Filtered batches by text search & stage
   const filteredBatches = useMemo(() => {
     return allBatches.filter((b) => {
+      if (selectedStage) {
+        const s = String(b.stage || b.process_step || '');
+        if (s !== String(selectedStage) && !(b.stage_name || '').includes(`Stage ${selectedStage}`)) {
+          return false;
+        }
+      }
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const p = (b.product || '').toLowerCase();
@@ -186,7 +202,7 @@ export default function BeltProductionReportPage() {
       }
       return true;
     });
-  }, [allBatches, searchQuery]);
+  }, [allBatches, searchQuery, selectedStage]);
 
   // KPI calculations
   const kpis = useMemo(() => {
@@ -509,33 +525,21 @@ export default function BeltProductionReportPage() {
             </Select>
           </FormControl>
 
-          {/* Quick Date Presets */}
-          <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flex: '0 0 auto' }}>
-            <Chip
-              label="This Month"
-              size="small"
-              onClick={() => {
-                const now = new Date();
-                const pad = (n) => String(n).padStart(2, '0');
-                const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-                setFromDate(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`);
-                setToDate(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(end.getDate())}`);
-              }}
-              sx={{ cursor: 'pointer', fontSize: 11, fontWeight: 600, height: 30 }}
-            />
-            <Chip
-              label="Last 3 Months"
-              size="small"
-              onClick={() => {
-                const now = new Date();
-                const pad = (n) => String(n).padStart(2, '0');
-                const past = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
-                setFromDate(`${past.getFullYear()}-${pad(past.getMonth() + 1)}-01`);
-                setToDate(`${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`);
-              }}
-              sx={{ cursor: 'pointer', fontSize: 11, fontWeight: 600, height: 30 }}
-            />
-          </Stack>
+          {/* Filter Stage / Process */}
+          <FormControl size="small" sx={{ flex: '1.2 1 160px', minWidth: 150, '& .MuiOutlinedInput-root': { borderRadius: '8px', height: 38 } }}>
+            <InputLabel>Stage / Process</InputLabel>
+            <Select
+              value={selectedStage}
+              label="Stage / Process"
+              onChange={(e) => setSelectedStage(e.target.value)}
+            >
+              {STAGE_OPTIONS.map((stg) => (
+                <MenuItem key={stg.value} value={stg.value}>
+                  {stg.label}
+                </MenuItem>
+              ))}
+            </Select>
+          </FormControl>
 
           {/* Clear Filters */}
           <Button
@@ -547,6 +551,7 @@ export default function BeltProductionReportPage() {
               setFromDate('');
               setToDate('');
               setSelectedProduct('');
+              setSelectedStage('');
               setSearchQuery('');
             }}
             sx={{

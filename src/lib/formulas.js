@@ -64,7 +64,7 @@ export function allocateExtra(amounts, extra) {
  * @param {1|2|3} stage @param {object} v form values
  * @returns {{top:object, rows:object}} patch for the form
  */
-export function stageCalc(stage, v) {
+export function stageCalc(stage, v, ctx = {}) {
   const qty = n(v.quantity);
 
   let carried = 0;
@@ -73,7 +73,17 @@ export function stageCalc(stage, v) {
   let used = 0;
 
   const items = (v.items || []).map((r) => {
-    const price = n(r.unit_price);
+    let price = n(r.unit_price);
+    // If carrier / carried-in product has 0 unit price, look up previous unit cost
+    if (price <= 0 && (r.is_carried_in || stage > 1)) {
+      const pCode = r.product;
+      const mProd = ctx?.masters?.Product?.[pCode];
+      const fc = ctx?.finishedCost?.[pCode]?.unit_price;
+      const fallback = n(fc) || n(mProd?.production_cost) || n(mProd?.valuation_rate) || n(mProd?.standard_rate) || n(mProd?.last_purchase_rate) || 0;
+      if (fallback > 0) {
+        price = fallback;
+      }
+    }
     let perUnit = n(r.per_unit_utilization);
     if (stage === 2 && n(v.size) > 0 && n(r.ratio) > 0) {
       perUnit = n(v.size) / n(r.ratio);
@@ -84,6 +94,7 @@ export function stageCalc(stage, v) {
     const rowExtra = n(r.extra_cost) * qty;
 
     const out = {
+      unit_price: price,
       per_unit_utilization: perUnit,
       total_utilization: total,
       amount: total * price,
@@ -91,7 +102,7 @@ export function stageCalc(stage, v) {
       actual_amount: actualAmount,
     };
 
-    if (r.is_carried_in) {
+    if (r.is_carried_in || r.source_batch) {
       carried += actualAmount;
     } else {
       added += actualAmount;
