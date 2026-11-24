@@ -6,12 +6,7 @@ import PostAddIcon from '@mui/icons-material/PostAdd';
 import { useQueryClient } from '@tanstack/react-query';
 import { getList, runAction } from '../../api/client';
 
-/**
- * Opens a quotation by dispatching surya:open-doc.
- * Does NOT touch window.location.hash — changing the hash causes every embedded
- * CrudPage (BeltBatchPage tabs, BatchPage tabs) to read the ?open= param and
- * fire getDoc with the wrong doctype, producing cascading 404/500 errors.
- */
+
 export const openQuotation = (name) => {
   if (!name) return;
   window.dispatchEvent(new CustomEvent('surya:open-doc', { detail: { doctype: 'Quotation', name } }));

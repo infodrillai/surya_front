@@ -2,8 +2,6 @@ import React from 'react';
 import {
   Avatar,
   Box,
-  Card,
-  CardContent,
   Chip,
   Divider,
   Grid,
@@ -15,10 +13,8 @@ import {
   BadgeOutlined as BadgeIcon,
   EmailOutlined as EmailIcon,
   PhoneOutlined as PhoneIcon,
-  LocationOnOutlined as LocationIcon,
   CalendarMonthOutlined as CalendarIcon,
   ShieldOutlined as ShieldIcon,
-  PersonOutline as PersonIcon,
 } from '@mui/icons-material';
 import { useAuthStore } from '../../stores/authStore';
 import { palette } from '../../theme';

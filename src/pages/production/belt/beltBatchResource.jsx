@@ -102,6 +102,7 @@ export const beltStageConfig = (stage) => ({
   },
 
   fields: [
+    ro(t('name', 'Process Entry ID', { readOnly: true, showIf: (_, { isNew }) => !isNew })),
     num('stage', 'Stage', { default: () => stage, hidden: true }),
     num('process_step', 'Process Step', { default: () => stage, hidden: true }),
     t('current_process', 'Current Process', { default: () => BELT_STAGE_LABELS[stage], hidden: true }),
@@ -196,7 +197,7 @@ export const beltStageConfig = (stage) => ({
   loadKey: (v) => (v.product ? `${v.product}|${v.quantity || 0}|${v.size || ''}|${stage}` : null),
   loadRows: beltStageRows(stage),
   columns: [
-    col('name', 'Batch No'),
+    col('name', 'Process Entry ID'),
     col('product', 'Product'),
     col('belt_color', 'Color'),
     col('quantity', 'Quantity', 'number'),

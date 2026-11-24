@@ -1,4 +1,4 @@
-import { Box, Button, Stack, Tab, Tabs, Typography } from '@mui/material';
+import { Box, Stack, Tab, Tabs, Typography } from '@mui/material';
 import { useState } from 'react';
 import CrudPage from '../../components/CrudPage';
 import { BELT_STAGE_CONFIGS } from './belt/beltBatchResource';

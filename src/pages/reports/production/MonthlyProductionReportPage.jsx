@@ -100,6 +100,11 @@ function getInitialMonthRange() {
   return { from, to };
 }
 
+function employeeOperatorLabel(batch, employeeNameMap) {
+  return batch.employee_name || employeeNameMap.get(batch.employee) || employeeNameMap.get(batch.operator) ||
+    (/^EMP-\d+$/.test(String(batch.operator || '')) ? '' : batch.operator) || '';
+}
+
 function StatCard({ label, value, subtitle, icon: Icon, iconBg, iconColor }) {
   return (
     <Paper
@@ -164,6 +169,7 @@ export default function MonthlyProductionReportPage() {
   const [fromDate, setFromDate] = useState(initialRange.from);
   const [toDate, setToDate] = useState(initialRange.to);
   const [productTypeFilter, setProductTypeFilter] = useState('ALL'); // 'ALL' | 'PU' | 'Belt'
+  const [stageFilter, setStageFilter] = useState('ALL');
   const [productSearch, setProductSearch] = useState('');
   const [productCodeFilter, setProductCodeFilter] = useState('');
   const [productionCodeFilter, setProductionCodeFilter] = useState('');
@@ -177,6 +183,8 @@ export default function MonthlyProductionReportPage() {
 
   // Masters from Dexie
   const products = useLiveQuery(() => db.Product.toArray(), []) || [];
+  const employees = useLiveQuery(() => db.Employee.toArray(), []) || [];
+  const employeeNameMap = useMemo(() => new Map(employees.map((employee) => [employee.name, employee.employee_name])), [employees]);
 
   // 1. Fetch proven datewise production & inventory records from backend API
   const { data: datewiseRecords = [], isFetching: isDatewiseFetching, refetch: refetchDatewise } = useQuery({
@@ -519,6 +527,8 @@ export default function MonthlyProductionReportPage() {
         production_code: g.production_code,
         product_name: prodName,
         stage: b.stage_label || `Stage ${b.stage_num}`,
+        stage_num: b.stage_num,
+        operator: employeeOperatorLabel(b, employeeNameMap),
         produced_qty: qty,
         rejected_qty: rejQty,
         batch_status: b.status || 'Completed',
@@ -664,6 +674,7 @@ export default function MonthlyProductionReportPage() {
     customerReturnItemsList,
     serverInventory,
     prodMap,
+    employeeNameMap,
     fromDate,
     toDate,
     isDateRangeInvalid,
@@ -729,7 +740,11 @@ export default function MonthlyProductionReportPage() {
           available_stock: Number(r.available_stock ?? 0),
           rejected_qty: Number(r.rejected_qty ?? 0),
           total_production_cost: Number(r.total_production_cost ?? 0),
-          batches: r.batches || [],
+          batches: (r.batches || []).map((batch) => ({
+            ...batch,
+            stage_num: Number(batch.stage_num) || Number(String(batch.stage || '').match(/Stage\s+(\d+)/)?.[1]) || 0,
+            operator: employeeOperatorLabel(batch, employeeNameMap),
+          })),
           dispatches: r.dispatches || [],
           returns: r.returns || [],
           inventory_breakdown: r.inventory_breakdown || {},
@@ -737,11 +752,36 @@ export default function MonthlyProductionReportPage() {
       });
     }
     return computedClientRows;
-  }, [serverQuery.data, computedClientRows, prodMap]);
+  }, [serverQuery.data, computedClientRows, prodMap, employeeNameMap]);
 
   // Apply search/code filters
   const filteredRows = useMemo(() => {
-    return allRows.filter((r) => {
+    const stageRows = allRows.map((row) => {
+      if (stageFilter === 'ALL') return row;
+      const selectedStage = Number(stageFilter);
+      const batches = (row.batches || []).filter((batch) => {
+        const batchStage = Number(batch.stage_num) || Number(String(batch.stage || '').match(/Stage\s+(\d+)/)?.[1]) || 0;
+        return batchStage === selectedStage;
+      });
+      if (!batches.length) return null;
+      const stageQty = batches.reduce((sum, batch) => sum + (Number(batch.produced_qty) || 0), 0);
+      const stageRejected = batches.reduce((sum, batch) => sum + (Number(batch.rejected_qty) || 0), 0);
+      const stageCost = batches.reduce((sum, batch) => sum + (Number(batch.production_cost) || 0), 0);
+      return {
+        ...row,
+        stage1_qty: selectedStage === 1 ? stageQty : 0,
+        stage2_qty: selectedStage === 2 ? stageQty : 0,
+        stage3_qty: selectedStage === 3 ? stageQty : 0,
+        stage4_qty: selectedStage === 4 ? stageQty : 0,
+        total_produced_qty: stageQty,
+        finished_goods_qty: stageQty,
+        rejected_qty: stageRejected,
+        total_production_cost: stageCost,
+        batch_count: batches.length,
+        batches,
+      };
+    }).filter(Boolean);
+    return stageRows.filter((r) => {
       if (productTypeFilter === 'PU' && r.is_belt) return false;
       if (productTypeFilter === 'Belt' && !r.is_belt) return false;
       if (productSearch.trim()) {
@@ -762,7 +802,7 @@ export default function MonthlyProductionReportPage() {
       }
       return true;
     });
-  }, [allRows, productSearch, productCodeFilter, productionCodeFilter, productTypeFilter]);
+  }, [allRows, productSearch, productCodeFilter, productionCodeFilter, productTypeFilter, stageFilter]);
 
   // Overall totals across filtered rows
   const overall = useMemo(() => {
@@ -957,6 +997,8 @@ export default function MonthlyProductionReportPage() {
     setFromDate(init.from);
     setToDate(init.to);
     setProductSearch('');
+    setProductTypeFilter('ALL');
+    setStageFilter('ALL');
     setProductCodeFilter('');
     setProductionCodeFilter('');
     setPage(0);
@@ -966,6 +1008,8 @@ export default function MonthlyProductionReportPage() {
     fromDate !== initialRange.from ||
     toDate !== initialRange.to ||
     productSearch ||
+    productTypeFilter !== 'ALL' ||
+    stageFilter !== 'ALL' ||
     productCodeFilter ||
     productionCodeFilter;
 
@@ -1265,11 +1309,23 @@ export default function MonthlyProductionReportPage() {
             <Select
               label="Product Type"
               value={productTypeFilter}
-              onChange={(e) => setProductTypeFilter(e.target.value)}
+              onChange={(e) => { setProductTypeFilter(e.target.value); setPage(0); }}
             >
               <MenuItem value="ALL">All Products</MenuItem>
               <MenuItem value="PU">PU Products</MenuItem>
               <MenuItem value="Belt">Belt Products</MenuItem>
+            </Select>
+          </FormControl>
+
+          {/* Filter 4: Production Stage */}
+          <FormControl size="small" sx={{ flex: '1 1 140px', minWidth: 120, '& .MuiOutlinedInput-root': { borderRadius: '8px', height: 38 } }}>
+            <InputLabel>Production Stage</InputLabel>
+            <Select label="Production Stage" value={stageFilter} onChange={(e) => { setStageFilter(e.target.value); setPage(0); }}>
+              <MenuItem value="ALL">All Stages</MenuItem>
+              <MenuItem value="1">Stage 1</MenuItem>
+              <MenuItem value="2">Stage 2</MenuItem>
+              <MenuItem value="3">Stage 3</MenuItem>
+              <MenuItem value="4">Stage 4</MenuItem>
             </Select>
           </FormControl>
 
@@ -1739,6 +1795,7 @@ export default function MonthlyProductionReportPage() {
                   <TableCell>Production Date</TableCell>
                   <TableCell>Batch Number</TableCell>
                   <TableCell>Production Stage</TableCell>
+                  <TableCell>Employee / Operator</TableCell>
                   <TableCell align="right">Produced Quantity</TableCell>
                   <TableCell align="right">Rejected Quantity</TableCell>
                   <TableCell align="center">Batch Status</TableCell>
@@ -1749,7 +1806,7 @@ export default function MonthlyProductionReportPage() {
               <TableBody>
                 {(!drilldownRow?.batches || drilldownRow.batches.length === 0) ? (
                   <TableRow>
-                    <TableCell colSpan={8} sx={{ textAlign: 'center', py: 2.5, color: 'text.secondary' }}>
+                    <TableCell colSpan={9} sx={{ textAlign: 'center', py: 2.5, color: 'text.secondary' }}>
                       No completed production batches recorded in this period.
                     </TableCell>
                   </TableRow>
@@ -1759,6 +1816,7 @@ export default function MonthlyProductionReportPage() {
                       <TableCell sx={{ fontSize: 12 }}>{fmtDate(b.production_date)}</TableCell>
                       <TableCell sx={{ fontFamily: 'monospace', fontWeight: 650, fontSize: 12 }}>{b.batch_no}</TableCell>
                       <TableCell sx={{ fontSize: 12, fontWeight: 600 }}>{b.stage}</TableCell>
+                      <TableCell sx={{ fontSize: 12 }}>{b.operator || '—'}</TableCell>
                       <TableCell align="right" sx={{ fontWeight: 700, color: '#059669', fontSize: 12 }}>
                         {fmtNum(b.produced_qty, 2)} {drilldownRow.uom}
                       </TableCell>

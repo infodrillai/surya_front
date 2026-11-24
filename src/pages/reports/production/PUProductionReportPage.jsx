@@ -72,7 +72,7 @@ export default function PUProductionReportPage() {
   }), [filtered]);
 
   const exportCsv = () => {
-    const columns = ['Batch', 'Date', 'Product', 'Production Code', 'Stage', 'Produced Qty', 'Accepted Qty', 'Rejected Qty', 'Status', 'Operator', 'Machine', 'Shift'];
+    const columns = ['Process Entry ID', 'Date', 'Product', 'Production Code', 'Stage', 'Produced Qty', 'Accepted Qty', 'Rejected Qty', 'Status', 'Operator', 'Machine', 'Shift'];
     const values = filtered.map((row) => [row.name, row.posting_date, row.product, row.production_code, row.stage_label, row.produced_qty, row.accepted_qty, row.rejected_qty, row.status, row.operator, row.machine, row.shift]);
     const csv = [columns, ...values].map((line) => line.map((value) => `"${String(value ?? '').replaceAll('"', '""')}"`).join(',')).join('\n');
     const link = document.createElement('a');
@@ -122,7 +122,7 @@ export default function PUProductionReportPage() {
     {report.isError && <Typography color="error" sx={{ mb: 2 }}>{report.error?.message || 'Could not load the PU production report.'}</Typography>}
     <Paper variant="outlined" sx={reportTableSx}>
       <TableContainer sx={{ maxHeight: reportTableHeight }}><Table stickyHeader size="small">
-        <TableHead><TableRow sx={reportHeadingRowSx}>{['#', 'Batch No.', 'Date', 'Product', 'Production Code', 'Stage', 'Produced', 'Accepted', 'Rejected', 'Status', 'Operator', 'Machine'].map((label) => <TableCell key={label}>{label}</TableCell>)}</TableRow></TableHead>
+        <TableHead><TableRow sx={reportHeadingRowSx}>{['#', 'Process Entry ID', 'Date', 'Product', 'Production Code', 'Stage', 'Produced', 'Accepted', 'Rejected', 'Status', 'Operator', 'Machine'].map((label) => <TableCell key={label}>{label}</TableCell>)}</TableRow></TableHead>
         <TableBody>{report.isLoading ? <TableRow><TableCell colSpan={12} align="center" sx={{ py: 5 }}>Loading production records…</TableCell></TableRow> : filtered.length === 0 ? <TableRow><TableCell colSpan={12} align="center" sx={{ py: 5, color: 'text.secondary' }}>No PU production batches match these filters.</TableCell></TableRow> : filtered.slice(page * pageSize, page * pageSize + pageSize).map((row, index) => <TableRow hover key={`${row.stage_no}-${row.name}`}>
           <TableCell>{page * pageSize + index + 1}</TableCell><TableCell sx={{ fontWeight: 700 }}>{row.name}</TableCell><TableCell>{fmtDate(row.posting_date)}</TableCell><TableCell>{productNames.get(row.product) || row.product || '—'}</TableCell><TableCell>{row.production_code || '—'}</TableCell><TableCell><Chip size="small" label={row.stage_label} sx={{ fontWeight: 650 }} /></TableCell><TableCell align="right">{fmtNum(row.produced_qty, 3)}</TableCell><TableCell align="right" sx={{ color: 'success.main' }}>{fmtNum(row.accepted_qty, 3)}</TableCell><TableCell align="right" sx={{ color: 'error.main' }}>{fmtNum(row.rejected_qty, 3)}</TableCell><TableCell><Chip size="small" label={row.status || 'Draft'} color={row.status === 'Completed' ? 'success' : row.status === 'In Progress' ? 'warning' : 'default'} variant="outlined" /></TableCell><TableCell>{row.operator || '—'}</TableCell><TableCell>{row.machine || '—'}</TableCell>
         </TableRow>)}</TableBody>

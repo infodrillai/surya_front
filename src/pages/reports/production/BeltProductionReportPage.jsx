@@ -284,7 +284,7 @@ export default function BeltProductionReportPage() {
     if (tab === 0) {
       // Date-wise
       rows = [
-        ['#', 'Batch No', 'Posting Date', 'Product', 'Stage', 'Belt Type', 'Planned Qty', 'Produced Qty', 'Accepted Qty', 'Rejected Qty', 'Total Cost (INR)', 'Status'],
+        ['#', 'Process Entry ID', 'Posting Date', 'Product', 'Stage', 'Belt Type', 'Planned Qty', 'Produced Qty', 'Accepted Qty', 'Rejected Qty', 'Total Cost (INR)', 'Status'],
         ...filteredBatches.map((b, i) => [
           i + 1,
           b.name,
@@ -604,7 +604,7 @@ export default function BeltProductionReportPage() {
                 {/* 1. Date-wise Production */}
                 {tab === 0 && (
                   <>
-                    <TableCell>Batch No</TableCell>
+                    <TableCell>Process Entry ID</TableCell>
                     <TableCell>Posting Dt</TableCell>
                     <TableCell>Product</TableCell>
                     <TableCell>Stage/Process</TableCell>
@@ -650,7 +650,7 @@ export default function BeltProductionReportPage() {
                 {/* 4. Roll Consumption */}
                 {tab === 3 && (
                   <>
-                    <TableCell>Batch No</TableCell>
+                    <TableCell>Process Entry ID</TableCell>
                     <TableCell>Date</TableCell>
                     <TableCell>Product</TableCell>
                     <TableCell>Stage/Process</TableCell>
@@ -666,7 +666,7 @@ export default function BeltProductionReportPage() {
                 {/* 5. Rejection & Wastage */}
                 {tab === 4 && (
                   <>
-                    <TableCell>Batch No</TableCell>
+                    <TableCell>Process Entry ID</TableCell>
                     <TableCell>Date</TableCell>
                     <TableCell>Product</TableCell>
                     <TableCell>Stage/Process</TableCell>
@@ -683,7 +683,7 @@ export default function BeltProductionReportPage() {
                 {/* 6. Manufacturing Cost */}
                 {tab === 5 && (
                   <>
-                    <TableCell>Batch No</TableCell>
+                    <TableCell>Process Entry ID</TableCell>
                     <TableCell>Date</TableCell>
                     <TableCell>Product</TableCell>
                     <TableCell>Stage/Process</TableCell>

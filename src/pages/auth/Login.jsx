@@ -1,5 +1,5 @@
 import SuryaBrandMark, { companyName } from '../../components/SuryaBrandMark';
-import { Alert, Box, Button, Chip, Divider, Paper, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button,Paper, Stack, TextField, Typography } from '@mui/material';
 import { useState } from 'react';
 import { useAuthStore } from '../../stores/authStore';
 import { palette } from '../../theme';
@@ -33,38 +33,6 @@ export default function Login() {
         </Stack>
         <Typography color="text.secondary" sx={{ mb: 2.5, fontSize: 14 }}>Sign in to manage production and sales.</Typography>
 
-        {/* <Stack spacing={1.5} sx={{ mb: 2.5, bgcolor: '#f4f6f8', p: 1.5, borderRadius: 2 }}>
-          <Typography variant="caption" sx={{ fontWeight: 600, color: 'text.secondary' }}>
-            Quick Sign In Options:
-          </Typography>
-          <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-            <Chip
-              label="Admin (Administrator)"
-              size="small"
-              color={usr === 'Administrator' ? 'primary' : 'default'}
-              variant={usr === 'Administrator' ? 'filled' : 'outlined'}
-              onClick={() => fillQuick('Administrator', 'admin')}
-              sx={{ cursor: 'pointer' }}
-            />
-            <Chip
-              label="Sales Person (sales@surya.com)"
-              size="small"
-              color={usr === 'sales@surya.com' || usr === 'sales' ? 'success' : 'default'}
-              variant={usr === 'sales@surya.com' || usr === 'sales' ? 'filled' : 'outlined'}
-              onClick={() => fillQuick('sales@surya.com', 'admin123')}
-              sx={{ cursor: 'pointer' }}
-            />
-            <Chip
-              label="Sales Person (ram@gmail.com)"
-              size="small"
-              color={usr === 'ram@gmail.com' ? 'success' : 'default'}
-              variant={usr === 'ram@gmail.com' ? 'filled' : 'outlined'}
-              onClick={() => fillQuick('ram@gmail.com', 'admin123')}
-              sx={{ cursor: 'pointer' }}
-            />
-          </Stack>
-        </Stack> */}
-
         <Stack spacing={2}>
           {error && <Alert severity="error">{error}</Alert>}
           <TextField
@@ -73,7 +41,7 @@ export default function Login() {
             onChange={(e) => setUsr(e.target.value)}
             autoFocus
             autoComplete="username"
-            placeholder="e.g. sales@surya.com"
+            placeholder="e.g. surya@surya.com"
           />
           <TextField
             label="Password"

@@ -91,7 +91,9 @@ export const currency = {
 
 const uom = { ...simple('UOM', 'uom_name', 'UOM'), plural: 'Units of Measure' };
 
+
 const process = { ...simple('Process', 'process_name', 'Process'), plural: 'Process' };
+
 
 const category = {
   doctype: 'Category', master: true, title: 'Category', plural: 'Categories',
@@ -105,9 +107,12 @@ const category = {
   ],
 };
 
+
 const charge = { ...simple('Charge', 'charge_name', 'Charge'), subtitle: 'Labour, electricity and other Stage 3 charges.' };
 
+
 const vendor = { doctype: 'Vendor', master: true, title: 'Vendor', fields: [t('vendor_name', 'Vendor name', { required: true, readOnlyOnEdit: true }), ...contact], columns: contactCols, subtitle: 'State decides CGST + SGST or IGST on purchases.' };
+
 
 const customer = {
   doctype: 'Customer',
@@ -128,6 +133,7 @@ const customer = {
   columns: customerCols,
 };
 
+
 const salesPerson = {
   doctype: 'Sales Person',
   master: true,
@@ -139,8 +145,8 @@ const salesPerson = {
     t('employee_id', 'Employee ID'),
     t('email', 'Email Address'),
     t('mobile_no', 'Mobile Number'),
-  //link('assigned_user', 'Linked Frappe User', 'User'),
-  //sel('status', 'Status', ['Active', 'Inactive'], { default: () => 'Active' }),
+    //link('assigned_user', 'Linked Frappe User', 'User'),
+    //sel('status', 'Status', ['Active', 'Inactive'], { default: () => 'Active' }),
     date('joining_date', 'Joining Date'),
     { name: 'address', label: 'Address', type: 'textarea' },
   ],
@@ -152,6 +158,7 @@ const salesPerson = {
     col('status', 'Status'),
   ],
 };
+
 
 const employee = {
   doctype: 'Employee', master: true, title: 'Employee', plural: 'Employees',
@@ -170,11 +177,13 @@ const employee = {
   columns: [col('name', 'Employee ID'), col('employee_name', 'Name'), col('department', 'Department'), col('mobile_no', 'Mobile'), col('status', 'Status')],
 };
 
+
 const rejectionReason = {
   doctype: 'Rejection Reason', master: true, title: 'Rejection Reason', plural: 'Rejection Reasons',
   fields: [t('reason_name', 'Reason', { required: true }), { name: 'description', label: 'Description', type: 'textarea' }, { name: 'is_active', label: 'Active', type: 'check', default: () => 1 }],
   columns: [col('reason_name', 'Reason'), col('description', 'Description'), col('is_active', 'Active')],
 };
+
 
 const rejectionEntry = {
   doctype: 'Rejection Entry', title: 'Rejection Entry', plural: 'Rejection Entries',
@@ -519,8 +528,7 @@ const product = {
   ],
 };
 
-// ---- Goods Receipt dialog state (shared) -----------------------------------
-let _grDialogOpen = false;
+// ---- Goods Receipt dialog state (shared) ----------------------------------
 let _grPoName = '';
 let _grResolver = null;
 
@@ -556,6 +564,8 @@ export function GoodsReceiptDialogHost() {
 
   return <GoodsReceiptDialog open={open} poName={poName} onClose={handleClose} />;
 }
+
+
 
 // ---- Purchase Order --------------------------------------------------------
 export const purchase = {
@@ -692,6 +702,8 @@ export const purchase = {
   ],
 };
 
+
+
 // ---- Stage batches (Insert, Casting, CNC / Charge) -------------------------
 const stageRows = (stage) => async (v) => {
   const r = await call('clssurya.api.get_stage_rows', { product: v.product, qty: v.quantity, stage, size: v.size });
@@ -704,7 +716,7 @@ const stageRows = (stage) => async (v) => {
   };
 };
 const itemFields = (stage) => [
- 
+
   link('process', 'Process', 'Process', { readOnly: true, minWidth: 200 }),
   link('product', 'Product', 'Product', { readOnly: true, minWidth: 280 }),
   ro(num('per_unit_utilization', 'Per unit', { dp: 5, fixedDp: 5, minWidth: 75 })),
@@ -727,6 +739,7 @@ const stageConfig = (stage) => ({
   summaryTitle: 'Live cost',
   mainFieldFontSize: '0.98rem',
   fields: [
+    ro(t('name', 'Process Entry ID', { readOnly: true, showIf: (_, { isNew }) => !isNew })),
     link('product', stage === 3 ? 'Finished product' : 'Product to produce', 'Product', {
       required: true,
       minWidth: 240,
@@ -780,7 +793,7 @@ const stageConfig = (stage) => ({
 
   loadKey: (v) => (v.product ? `${v.product}|${v.quantity || 0}` : null),
   loadRows: stageRows(stage),
-  columns: [col('name', 'Batch No'), col('product', 'Product'), col('quantity', 'Quantity', 'number'), col('machine', 'Machine'), col('operator', 'Operator'), col('shift', 'Shift'), col('unit_cost', 'Unit cost', 'currency'), col('batch_total', 'Batch total', 'currency'), status],
+  columns: [col('name', 'Process Entry ID'), col('product', 'Product'), col('quantity', 'Quantity', 'number'), col('machine', 'Machine'), col('operator', 'Operator'), col('shift', 'Shift'), col('unit_cost', 'Unit cost', 'currency'), col('batch_total', 'Batch total', 'currency'), status],
   // Validate numeric fields to avoid NaN when saving/completing
   validate: (v) => {
     const e = {};
@@ -794,6 +807,8 @@ const stageConfig = (stage) => ({
   },
 });
 export const STAGE_CONFIGS = [stageConfig(1), stageConfig(2), stageConfig(3)];
+
+
 
 // ---- Sales -----------------------------------------------------------------
 const finished = (r) => r.product_type === 'Finished';
@@ -851,58 +866,370 @@ const salesRow = [
   { ...ro(cur('amount', 'Amount')), minWidth: 75 },
 ];
 
+const salesOrder = {
+  doctype: 'Sales Order',
+  title: 'Sales order',
+  plural: 'Sales orders',
+  usesFinishedCost: true,
+  subtitle: 'Admin approves. Stock is deducted only when goods are dispatched.',
 
-// ---- Quotation-specific row ---------------------------------------------------
-const quotationLineCalc = (row) => {
-  const cost = Number(row.production_cost) || 0;
-  const pr = Number(row.pr) || 0;
-  const qty = Number(row.quantity) || 0;
-  const gst = row.gst_percent !== undefined && row.gst_percent !== '' ? Number(row.gst_percent) : 0;
-  const discPct = Number(row.item_discount_percent) || 0;
-  const existingRate = Number(row.rate) || 0;
-  let rate = cost > 0 ? cost * (1 + pr / 100) * (1 + gst / 100) : existingRate;
-  if (!rate && Number(row.last_selling_price) > 0) {
-    rate = Number(row.last_selling_price);
-  }
-  const gross = qty * rate;
-  const discAmt = (gross * discPct) / 100;
-  const amount = gross - discAmt;
-  return { rate, amount, gross_amount: gross, item_discount_amount: discAmt };
-};
-
-const quotationRow = [
-  {
-    name: 'image',
-    label: 'Img',
-    type: 'image',
-    readOnly: true,
-    minWidth: 36,
+  isLocked: (d) => {
+    if (!d) return false;
+    const hasDispatches = (d.items || []).some((i) => Number(i.dispatched_qty) > 0);
+    if (hasDispatches) return true;
+    if (['Dispatched', 'Partially Dispatched', 'Completed'].includes(d.status)) return true;
+    return !!d.status && d.status !== 'Pending Approval' && d.status !== 'Draft';
   },
-  {
-    ...link('product', 'Product', 'Product', {
-      required: true,
-      minWidth: 160,
-      labelField: 'product_name',
-      onChange: async (row, ctx) => {
-        await setProduct(row, ctx);
+
+  fields: [
+    link('quotation', 'Quotation', 'Quotation', {
+      readOnlyOnEdit: true,
+      filter: (r) => ['Approved', 'Accepted'].includes(r.status),
+      onChange: async (values) => {
+        if (!values.quotation) return;
+        try {
+          const qDoc = await getDoc('Quotation', values.quotation);
+          if (qDoc) {
+            if (qDoc.customer) values.customer = qDoc.customer;
+            if (qDoc.sales_person) values.sales_person = qDoc.sales_person;
+            if (qDoc.discount_percent != null) values.discount_percent = Number(qDoc.discount_percent) || 0;
+            if (qDoc.gst_percent != null) values.gst_percent = Number(qDoc.gst_percent) || 0;
+            if (qDoc.packing_charges != null) values.packing_charges = Number(qDoc.packing_charges) || 0;
+            if (qDoc.transport_charges != null) values.transport_charges = Number(qDoc.transport_charges) || 0;
+            if (Array.isArray(qDoc.items) && qDoc.items.length) {
+              const loaded = await Promise.all(
+                qDoc.items.map(async (qi) => {
+                  const info = await fetchProductInfo(qi.product);
+                  const row = {
+                    quotation_item: qi.name || '',
+                    product: qi.product,
+                    image: qi.image || info.image || '',
+                    product_code: qi.product_code || info.product_code || '',
+                    production_code: qi.production_code || info.production_code || '',
+                    company_code: qi.company_code || info.company_code || '',
+                    competitor_company_code: qi.competitor_company_code || info.competitor_company_code || '',
+                    uom: qi.uom || info.uom || '',
+                    production_cost: Number(qi.production_cost) || Number(info.production_cost) || 0,
+                    quantity: Number(qi.quantity) || 1,
+                    pr: Number(qi.pr) || 0,
+                    rate: Number(qi.rate) || 0,
+                    gst_percent: qi.gst_percent != null ? Number(qi.gst_percent) : (Number(qDoc.gst_percent) || 0),
+                    item_discount_percent: qi.item_discount_percent != null ? Number(qi.item_discount_percent) : 0,
+                    last_selling_price: Number(qi.last_selling_price) || Number(info.last_selling_price) || 0,
+                    dispatched_qty: 0,
+                    returned_qty: 0,
+                    net_delivered_qty: 0,
+                    pending_qty: Number(qi.quantity) || 1,
+                  };
+                  const calc = soLineCalc(row);
+                  row.rate = row.rate || calc.rate;
+                  row.amount = calc.amount;
+                  return row;
+                })
+              );
+              values.items = loaded;
+            }
+          }
+        } catch (e) {
+          console.warn('Failed to load quotation details into sales order:', e);
+        }
       },
     }),
+    link('customer', 'Customer', 'Customer', {
+      required: true,
+      onChange: async (values) => {
+        const customer = values.customer;
+        const items = values.items;
+        if (!customer || !Array.isArray(items) || !items.length) return;
+        const { call: apiCall } = await import('../api/client');
+        for (const row of items) {
+          if (!row.product) continue;
+          try {
+            const priceResult = await apiCall('clssurya.api.get_last_selling_price', { customer, product: row.product }, { get: true });
+            row.last_selling_price = priceResult?.has_history ? (priceResult.last_selling_price || 0) : 0;
+          } catch (_) { }
+        }
+      },
+    }),
+    date('order_date', 'Date'),
+    link('sales_person', 'Sales Person', 'Sales Person', { readOnly: true, showIf: (_, ctx) => !ctx?.isNew }),
+    // ---- Summary panel ----
+    sum(cur('subtotal', 'Subtotal')),
+    { ...cur('packing_charges', 'Packing Charges', { default: () => 0 }), summary: true, editable: true },
+    { ...cur('transport_charges', 'Transport Charges', { default: () => 0 }), summary: true, editable: true },
+    num('discount_percent', 'Discount (%)', { max: 100, default: () => 0, summary: true, editable: true }),
+    sum(cur('discount_amount', 'Discount Amount')),
+    num('gst_percent', 'GST (%)', { max: 100, default: () => 18, summary: true, editable: true }),
+    sum(cur('tax_amount', 'GST Amount')),
+    sum(cur('grand_total', 'Grand Total', { dp: 0 })),
+  ],
+  summaryColumns: 8,
+
+  tables: [{
+    name: 'items',
+    label: 'Items',
+    fields: [
+      ...salesRow,
+      ro(num('dispatched_qty', 'Dispatched', { minWidth: 60 })),
+      ro(num('pending_qty', 'Pending', { minWidth: 55 })),
+    ],
+    newRow: () => ({ quantity: 1, pr: 0, gst_percent: 0, item_discount_percent: 0, rate: '' }),
+  }],
+
+  fixItems: async (items, doc) => {
+    let quotationDoc = null;
+    const qName = doc?.quotation || doc?.prevdoc_docname;
+    if (qName) {
+      try {
+        quotationDoc = await getDoc('Quotation', qName);
+      } catch (e) {
+        console.warn('Could not load base quotation for sales order:', e);
+      }
+    }
+
+    const qItemMap = new Map();
+    if (quotationDoc?.items) {
+      quotationDoc.items.forEach((qi, idx) => {
+        if (qi.name) qItemMap.set(qi.name, qi);
+        if (qi.product && !qItemMap.has(qi.product)) qItemMap.set(qi.product, qi);
+      });
+    }
+
+    const fixed = await Promise.all(
+      (items || []).map(async (row, idx) => {
+        if (!row.product) return row;
+        const qi = (row.quotation_item && qItemMap.get(row.quotation_item)) ||
+          qItemMap.get(row.product) ||
+          (quotationDoc?.items && quotationDoc.items[idx]?.product === row.product ? quotationDoc.items[idx] : null);
+
+        const info = await fetchProductInfo(row.product);
+
+        const image = row.image || qi?.image || info.image || '';
+        const production_cost = (Number(row.production_cost) > 0 ? Number(row.production_cost) : null) ??
+          (Number(qi?.production_cost) > 0 ? Number(qi?.production_cost) : null) ??
+          Number(info.production_cost) ?? 0;
+        const pr = (row.pr != null && row.pr !== '' && Number(row.pr) !== 0 ? Number(row.pr) : null) ??
+          (qi?.pr != null && qi.pr !== '' ? Number(qi.pr) : null) ?? 0;
+        const gst_percent = (row.gst_percent != null && row.gst_percent !== '' && Number(row.gst_percent) !== 0 ? Number(row.gst_percent) : null) ??
+          (qi?.gst_percent != null && qi.gst_percent !== '' ? Number(qi.gst_percent) : null) ??
+          (quotationDoc?.gst_percent != null ? Number(quotationDoc.gst_percent) : 0);
+        const item_discount_percent = (row.item_discount_percent != null && row.item_discount_percent !== '' && Number(row.item_discount_percent) !== 0 ? Number(row.item_discount_percent) : null) ??
+          (qi?.item_discount_percent != null && qi.item_discount_percent !== '' ? Number(qi.item_discount_percent) : null) ?? 0;
+
+        const product_code = row.product_code || qi?.product_code || info.product_code || '';
+        const production_code = row.production_code || qi?.production_code || info.production_code || '';
+        const company_code = row.company_code || qi?.company_code || info.company_code || '';
+        const competitor_company_code = row.competitor_company_code || qi?.competitor_company_code || info.competitor_company_code || '';
+        const uom = row.uom || qi?.uom || info.uom || '';
+        const last_selling_price = Number(row.last_selling_price) || Number(qi?.last_selling_price) || Number(info.last_selling_price) || 0;
+
+        const updated = {
+          ...row,
+          image,
+          product_code,
+          production_code,
+          company_code,
+          competitor_company_code,
+          uom,
+          production_cost,
+          pr,
+          gst_percent,
+          item_discount_percent,
+          last_selling_price,
+        };
+
+        const calc = soLineCalc(updated);
+        updated.rate = Number(row.rate) || Number(qi?.rate) || calc.rate;
+        updated.amount = calc.amount;
+        return updated;
+      })
+    );
+    return fixed;
   },
-  { ...ro(t('product_code', 'Code')), minWidth: 60 },
-  { ...ro(t('production_code', 'Prod')), minWidth: 55 },
-  { ...ro(t('company_code', 'Co. Code')), minWidth: 65 },
-  { ...ro(t('competitor_company', 'Comp. Co.')), minWidth: 70 },
-  { ...ro(t('competitor_company_code', 'Comp. Code')), minWidth: 70 },
-  { ...ro(t('uom', 'UOM')), minWidth: 50 },
-  { ...ro(cur('production_cost', 'Cost/u', { dp: 2 })), minWidth: 65 },
-  { ...num('quantity', 'Qty', { positive: true, onChange: (row) => { const { rate, amount } = quotationLineCalc(row); row.rate = rate; row.amount = amount; } }), minWidth: 60 },
-  { ...num('pr', 'PR %', { dp: 2, default: () => 0, onChange: (row) => { const { rate, amount } = quotationLineCalc(row); row.rate = rate; row.amount = amount; } }), minWidth: 55 },
-  //{ ...num('gst_percent', 'GST %', { min: 0, max: 100, default: () => 0, onChange: (row) => { const { rate, amount } = quotationLineCalc(row); row.rate = rate; row.amount = amount; } }), minWidth: 55 },
-  { ...num('item_discount_percent', 'Discount %', { min: 0, max: 100, default: () => 0, onChange: (row) => { const { rate, amount } = quotationLineCalc(row); row.rate = rate; row.amount = amount; } }), minWidth: 55 },
-  { ...ro(cur('rate', 'Rate', { dp: 2 })), minWidth: 70 },
-  { ...ro(cur('last_selling_price', 'Last Sold', { dp: 2 })), minWidth: 65 },
-  { ...ro(cur('amount', 'Amount')), minWidth: 75 },
-];
+
+  compute: (v, ctx) => {
+    // Recalculate each line: rate = cost*(1+pr%)*(1+gst%), amount = qty*rate*(1-disc%)
+    const items = (v.items || []).map((r) => {
+      const cost = Number(r.production_cost) || 0;
+      const pr = Number(r.pr) || 0;
+      const qty = Number(r.quantity) || 0;
+      const gst = Number(r.gst_percent) || 0;
+      const disc = Number(r.item_discount_percent) || 0;
+      const existingRate = Number(r.rate) || 0;
+      const rate = cost > 0 ? cost * (1 + pr / 100) * (1 + gst / 100) : existingRate;
+      const gross = qty * rate;
+      const discAmt = (gross * disc) / 100;
+      const amount = gross - discAmt;
+      return { ...r, rate, gross_amount: gross, item_discount_amount: discAmt, amount };
+    });
+    const subtotal = items.reduce((s, r) => s + (Number(r.amount) || 0), 0);
+    const discountPct = Math.min(100, Math.max(0, Number(v.discount_percent) || 0));
+    const discountAmt = subtotal * discountPct / 100;
+    const packingCharges = Number(v.packing_charges) || 0;
+    const transportCharges = Number(v.transport_charges) || 0;
+    const taxableAmt = Math.max(0, subtotal - discountAmt) + packingCharges + transportCharges;
+    const gstPct = Math.min(100, Math.max(0, Number(v.gst_percent) || 0));
+    const taxAmt = taxableAmt * gstPct / 100;
+    const belowCost = items.some((r) => {
+      const cost = Number(r.production_cost) || 0;
+      return cost > 0 && (Number(r.rate) || 0) < cost;
+    }) ? 1 : 0;
+    return {
+      top: {
+        subtotal,
+        total_amount: subtotal,
+        discount_amount: discountAmt,
+        packing_charges: packingCharges,
+        transport_charges: transportCharges,
+        taxable_amount: taxableAmt,
+        tax_amount: taxAmt,
+        grand_total: taxableAmt + taxAmt,
+        below_cost: belowCost,
+      },
+      rows: { items },
+    };
+  },
+  banner: belowBanner,
+
+  header: (v) => {
+    const ordered = (v.items || []).reduce((s, r) => s + (Number(r.quantity) || 0), 0);
+    const sent = (v.items || []).reduce((s, r) => s + (Number(r.dispatched_qty) || 0), 0);
+    return ordered && sent ? (
+      <Stack spacing={0.5}>
+        <Typography variant="body2">Dispatched {sent} of {ordered}</Typography>
+        <LinearProgress
+          variant="determinate"
+          value={Math.min(100, (sent / ordered) * 100)}
+          sx={{ height: 8, borderRadius: 4 }}
+        />
+      </Stack>
+    ) : null;
+  },
+  validate: (v) => (v.items?.length ? {} : { items: 'Add at least one item' }),
+  columns: [
+    col('name', 'Order No'),
+    col('customer', 'Customer'),
+    col('order_date', 'Date', 'date'),
+    col('grand_total', 'Grand Total', 'currency'),
+    workflowStatus,
+  ],
+
+  rowActions: [
+    {
+      key: 'approve',
+      label: 'Approve',
+      show: (r, admin) => admin && r.status === 'Pending Approval',
+      run: async (r) => {
+        await runAction('Sales Order', r.name, 'approve');
+        return `${r.name} approved successfully`;
+      },
+    },
+    {
+      key: 'reject',
+      label: 'Reject',
+      show: (r, admin) => admin && r.status === 'Pending Approval',
+      run: async (r) => {
+        const ok = window.confirm(`Reject Sales Order ${r.name}?`);
+        if (!ok) return `${r.name} not rejected.`;
+        await runAction('Sales Order', r.name, 'reject');
+        return `${r.name} rejected.`;
+      },
+    },
+    {
+      key: 'dispatch',
+      label: 'Convert to Dispatch',
+      show: (r) => ['Approved', 'Partially Dispatched'].includes(r.status),
+      run: async (r) => {
+        // 1. Fetch pending items from backend
+        const resp = await runAction('Sales Order', r.name, 'create_dispatch');
+        const pending = resp?.pending_items || [];
+        if (!pending.length) {
+          return 'All items have already been fully dispatched.';
+        }
+        // 2. Open QtyDialog and wait for user input
+        const result = await openQtyDialog(r.name, pending);
+        // result is null if user cancelled, or the success message string
+        return result ?? 'Dispatch cancelled.';
+      },
+    },
+    {
+      key: 'cancel',
+      label: 'Cancel',
+      show: (r, admin) => Boolean(admin) && !['Completed', 'Cancelled'].includes(r.status),
+      run: async (r) => {
+        const ok = window.confirm(`Cancel Sales Order ${r.name}? This cannot be undone.`);
+        if (!ok) return `Sales Order ${r.name} not cancelled.`;
+        await runAction('Sales Order', r.name, 'cancel');
+        return `Sales Order ${r.name} cancelled.`;
+      },
+    },
+    {
+      key: 'download',
+      label: 'Download PDF',
+      show: (r) => true,
+      icon: DownloadRoundedIcon,
+      variant: 'contained',
+      sx: { bgcolor: '#1b5e20', color: '#fff', '&:hover': { bgcolor: '#2e7d32' }, fontWeight: 700, fontSize: '0.72rem', px: 1.2, py: 0.4, mr: 0.5 },
+      run: async (r) => {
+        const doc = await getDoc('Sales Order', r.name);
+        if (!doc) return 'Sales Order not found';
+        generateSalesOrderPDF(doc);
+        return `PDF generated for ${r.name}`;
+      },
+    },
+  ],
+};
+
+// ---- Sales Order: module-level dialog state (shared across actions) ----------
+let _soDialogData = { orderId: '', pendingItems: [] };
+let _soDialogResolver = null;
+
+export function SalesOrderQtyDialogHost() {
+  const [open, setOpen] = React.useState(false);
+  const [orderId, setOrderId] = React.useState('');
+  const [pendingItems, setPendingItems] = React.useState([]);
+
+  React.useEffect(() => {
+    const handler = () => {
+      setOpen(true);
+      setOrderId(_soDialogData.orderId);
+      setPendingItems(_soDialogData.pendingItems);
+    };
+    window.addEventListener('so-qty-dialog-open', handler);
+    return () => window.removeEventListener('so-qty-dialog-open', handler);
+  }, []);
+
+  const handleClose = (result) => {
+    setOpen(false);
+    if (_soDialogResolver) {
+      _soDialogResolver(result);
+      _soDialogResolver = null;
+    }
+  };
+
+  const handleSubmit = async (items) => {
+    const result = await runAction('Sales Order', orderId, 'create_dispatch_from_sales_order', { items });
+    const dispatchName = result?.name;
+    if (dispatchName) {
+      return `Dispatch ${dispatchName} created successfully.`;
+    }
+    return result?.result ?? 'Dispatch created.';
+  };
+
+  return (
+    <QtyDialog
+      open={open}
+      onClose={handleClose}
+      orderId={orderId}
+      pendingItems={pendingItems}
+      onSubmit={handleSubmit}
+    />
+  );
+}
+
+
+
+
 // --- quotation -----------------------------------------------------------------
 const quotation = {
   doctype: 'Quotation',
@@ -937,7 +1264,7 @@ const quotation = {
                 }
               }
             }
-          } catch (_) {}
+          } catch (_) { }
         }
       },
     }),
@@ -1210,10 +1537,57 @@ const quotation = {
 };
 enhanceQuotation(quotation);
 
-// ---- Sales Order: module-level dialog state (shared across actions) ----------
-let _soDialogOpen = false;
-let _soDialogData = { orderId: '', pendingItems: [] };
-let _soDialogResolver = null;
+// ---- Quotation-specific row ---------------------------------------------------
+const quotationLineCalc = (row) => {
+  const cost = Number(row.production_cost) || 0;
+  const pr = Number(row.pr) || 0;
+  const qty = Number(row.quantity) || 0;
+  const gst = row.gst_percent !== undefined && row.gst_percent !== '' ? Number(row.gst_percent) : 0;
+  const discPct = Number(row.item_discount_percent) || 0;
+  const existingRate = Number(row.rate) || 0;
+  let rate = cost > 0 ? cost * (1 + pr / 100) * (1 + gst / 100) : existingRate;
+  if (!rate && Number(row.last_selling_price) > 0) {
+    rate = Number(row.last_selling_price);
+  }
+  const gross = qty * rate;
+  const discAmt = (gross * discPct) / 100;
+  const amount = gross - discAmt;
+  return { rate, amount, gross_amount: gross, item_discount_amount: discAmt };
+};
+
+const quotationRow = [
+  {
+    name: 'image',
+    label: 'Img',
+    type: 'image',
+    readOnly: true,
+    minWidth: 36,
+  },
+  {
+    ...link('product', 'Product', 'Product', {
+      required: true,
+      minWidth: 160,
+      labelField: 'product_name',
+      onChange: async (row, ctx) => {
+        await setProduct(row, ctx);
+      },
+    }),
+  },
+  { ...ro(t('product_code', 'Code')), minWidth: 60 },
+  { ...ro(t('production_code', 'Prod')), minWidth: 55 },
+  { ...ro(t('company_code', 'Co. Code')), minWidth: 65 },
+  { ...ro(t('competitor_company', 'Comp. Co.')), minWidth: 70 },
+  { ...ro(t('competitor_company_code', 'Comp. Code')), minWidth: 70 },
+  { ...ro(t('uom', 'UOM')), minWidth: 50 },
+  { ...ro(cur('production_cost', 'Cost/u', { dp: 2 })), minWidth: 65 },
+  { ...num('quantity', 'Qty', { positive: true, onChange: (row) => { const { rate, amount } = quotationLineCalc(row); row.rate = rate; row.amount = amount; } }), minWidth: 60 },
+  { ...num('pr', 'PR %', { dp: 2, default: () => 0, onChange: (row) => { const { rate, amount } = quotationLineCalc(row); row.rate = rate; row.amount = amount; } }), minWidth: 55 },
+  //{ ...num('gst_percent', 'GST %', { min: 0, max: 100, default: () => 0, onChange: (row) => { const { rate, amount } = quotationLineCalc(row); row.rate = rate; row.amount = amount; } }), minWidth: 55 },
+  { ...num('item_discount_percent', 'Discount %', { min: 0, max: 100, default: () => 0, onChange: (row) => { const { rate, amount } = quotationLineCalc(row); row.rate = rate; row.amount = amount; } }), minWidth: 55 },
+  { ...ro(cur('rate', 'Rate', { dp: 2 })), minWidth: 70 },
+  { ...ro(cur('last_selling_price', 'Last Sold', { dp: 2 })), minWidth: 65 },
+  { ...ro(cur('amount', 'Amount')), minWidth: 75 },
+];
 
 /** Open the QtyDialog from a rowAction and await the user's response. */
 async function openQtyDialog(orderId, pendingItems) {
@@ -1228,365 +1602,9 @@ async function openQtyDialog(orderId, pendingItems) {
 }
 
 
-export function SalesOrderQtyDialogHost() {
-  const [open, setOpen] = React.useState(false);
-  const [orderId, setOrderId] = React.useState('');
-  const [pendingItems, setPendingItems] = React.useState([]);
 
-  React.useEffect(() => {
-    const handler = () => {
-      setOpen(true);
-      setOrderId(_soDialogData.orderId);
-      setPendingItems(_soDialogData.pendingItems);
-    };
-    window.addEventListener('so-qty-dialog-open', handler);
-    return () => window.removeEventListener('so-qty-dialog-open', handler);
-  }, []);
 
-  const handleClose = (result) => {
-    setOpen(false);
-    if (_soDialogResolver) {
-      _soDialogResolver(result);
-      _soDialogResolver = null;
-    }
-  };
-
-  const handleSubmit = async (items) => {
-    const result = await runAction('Sales Order', orderId, 'create_dispatch_from_sales_order', { items });
-    const dispatchName = result?.name;
-    if (dispatchName) {
-      return `Dispatch ${dispatchName} created successfully.`;
-    }
-    return result?.result ?? 'Dispatch created.';
-  };
-
-  return (
-    <QtyDialog
-      open={open}
-      onClose={handleClose}
-      orderId={orderId}
-      pendingItems={pendingItems}
-      onSubmit={handleSubmit}
-    />
-  );
-}
-
-const salesOrder = {
-  doctype: 'Sales Order',
-  title: 'Sales order',
-  plural: 'Sales orders',
-  usesFinishedCost: true,
-  subtitle: 'Admin approves. Stock is deducted only when goods are dispatched.',
-
-  isLocked: (d) => {
-    if (!d) return false;
-    const hasDispatches = (d.items || []).some((i) => Number(i.dispatched_qty) > 0);
-    if (hasDispatches) return true;
-    if (['Dispatched', 'Partially Dispatched', 'Completed'].includes(d.status)) return true;
-    return !!d.status && d.status !== 'Pending Approval' && d.status !== 'Draft';
-  },
-
-  fields: [
-    link('quotation', 'Quotation', 'Quotation', {
-      readOnlyOnEdit: true,
-      filter: (r) => ['Approved', 'Accepted'].includes(r.status),
-      onChange: async (values) => {
-        if (!values.quotation) return;
-        try {
-          const qDoc = await getDoc('Quotation', values.quotation);
-          if (qDoc) {
-            if (qDoc.customer) values.customer = qDoc.customer;
-            if (qDoc.sales_person) values.sales_person = qDoc.sales_person;
-            if (qDoc.discount_percent != null) values.discount_percent = Number(qDoc.discount_percent) || 0;
-            if (qDoc.gst_percent != null) values.gst_percent = Number(qDoc.gst_percent) || 0;
-            if (qDoc.packing_charges != null) values.packing_charges = Number(qDoc.packing_charges) || 0;
-            if (qDoc.transport_charges != null) values.transport_charges = Number(qDoc.transport_charges) || 0;
-            if (Array.isArray(qDoc.items) && qDoc.items.length) {
-              const loaded = await Promise.all(
-                qDoc.items.map(async (qi) => {
-                  const info = await fetchProductInfo(qi.product);
-                  const row = {
-                    quotation_item: qi.name || '',
-                    product: qi.product,
-                    image: qi.image || info.image || '',
-                    product_code: qi.product_code || info.product_code || '',
-                    production_code: qi.production_code || info.production_code || '',
-                    company_code: qi.company_code || info.company_code || '',
-                    competitor_company_code: qi.competitor_company_code || info.competitor_company_code || '',
-                    uom: qi.uom || info.uom || '',
-                    production_cost: Number(qi.production_cost) || Number(info.production_cost) || 0,
-                    quantity: Number(qi.quantity) || 1,
-                    pr: Number(qi.pr) || 0,
-                    rate: Number(qi.rate) || 0,
-                    gst_percent: qi.gst_percent != null ? Number(qi.gst_percent) : (Number(qDoc.gst_percent) || 0),
-                    item_discount_percent: qi.item_discount_percent != null ? Number(qi.item_discount_percent) : 0,
-                    last_selling_price: Number(qi.last_selling_price) || Number(info.last_selling_price) || 0,
-                    dispatched_qty: 0,
-                    returned_qty: 0,
-                    net_delivered_qty: 0,
-                    pending_qty: Number(qi.quantity) || 1,
-                  };
-                  const calc = soLineCalc(row);
-                  row.rate = row.rate || calc.rate;
-                  row.amount = calc.amount;
-                  return row;
-                })
-              );
-              values.items = loaded;
-            }
-          }
-        } catch (e) {
-          console.warn('Failed to load quotation details into sales order:', e);
-        }
-      },
-    }),
-    link('customer', 'Customer', 'Customer', {
-      required: true,
-      onChange: async (values) => {
-        const customer = values.customer;
-        const items = values.items;
-        if (!customer || !Array.isArray(items) || !items.length) return;
-        const { call: apiCall } = await import('../api/client');
-        for (const row of items) {
-          if (!row.product) continue;
-          try {
-            const priceResult = await apiCall('clssurya.api.get_last_selling_price', { customer, product: row.product }, { get: true });
-            row.last_selling_price = priceResult?.has_history ? (priceResult.last_selling_price || 0) : 0;
-          } catch (_) {}
-        }
-      },
-    }),
-    date('order_date', 'Date'),
-    link('sales_person', 'Sales Person', 'Sales Person', { readOnly: true, showIf: (_, ctx) => !ctx?.isNew }),
-    // ---- Summary panel ----
-    sum(cur('subtotal', 'Subtotal')),
-    { ...cur('packing_charges', 'Packing Charges', { default: () => 0 }), summary: true, editable: true },
-    { ...cur('transport_charges', 'Transport Charges', { default: () => 0 }), summary: true, editable: true },
-    num('discount_percent', 'Discount (%)', { max: 100, default: () => 0, summary: true, editable: true }),
-    sum(cur('discount_amount', 'Discount Amount')),
-    num('gst_percent', 'GST (%)', { max: 100, default: () => 18, summary: true, editable: true }),
-    sum(cur('tax_amount', 'GST Amount')),
-    sum(cur('grand_total', 'Grand Total', { dp: 0 })),
-  ],
-  summaryColumns: 8,
-
-  tables: [{
-    name: 'items',
-    label: 'Items',
-    fields: [
-      ...salesRow,
-      ro(num('dispatched_qty', 'Dispatched', { minWidth: 60 })),
-      ro(num('pending_qty', 'Pending', { minWidth: 55 })),
-    ],
-    newRow: () => ({ quantity: 1, pr: 0, gst_percent: 0, item_discount_percent: 0, rate: '' }),
-  }],
-
-  fixItems: async (items, doc) => {
-    let quotationDoc = null;
-    const qName = doc?.quotation || doc?.prevdoc_docname;
-    if (qName) {
-      try {
-        quotationDoc = await getDoc('Quotation', qName);
-      } catch (e) {
-        console.warn('Could not load base quotation for sales order:', e);
-      }
-    }
-
-    const qItemMap = new Map();
-    if (quotationDoc?.items) {
-      quotationDoc.items.forEach((qi, idx) => {
-        if (qi.name) qItemMap.set(qi.name, qi);
-        if (qi.product && !qItemMap.has(qi.product)) qItemMap.set(qi.product, qi);
-      });
-    }
-
-    const fixed = await Promise.all(
-      (items || []).map(async (row, idx) => {
-        if (!row.product) return row;
-        const qi = (row.quotation_item && qItemMap.get(row.quotation_item)) ||
-                   qItemMap.get(row.product) ||
-                   (quotationDoc?.items && quotationDoc.items[idx]?.product === row.product ? quotationDoc.items[idx] : null);
-
-        const info = await fetchProductInfo(row.product);
-
-        const image = row.image || qi?.image || info.image || '';
-        const production_cost = (Number(row.production_cost) > 0 ? Number(row.production_cost) : null) ??
-                                (Number(qi?.production_cost) > 0 ? Number(qi?.production_cost) : null) ??
-                                Number(info.production_cost) ?? 0;
-        const pr = (row.pr != null && row.pr !== '' && Number(row.pr) !== 0 ? Number(row.pr) : null) ??
-                   (qi?.pr != null && qi.pr !== '' ? Number(qi.pr) : null) ?? 0;
-        const gst_percent = (row.gst_percent != null && row.gst_percent !== '' && Number(row.gst_percent) !== 0 ? Number(row.gst_percent) : null) ??
-                            (qi?.gst_percent != null && qi.gst_percent !== '' ? Number(qi.gst_percent) : null) ??
-                            (quotationDoc?.gst_percent != null ? Number(quotationDoc.gst_percent) : 0);
-        const item_discount_percent = (row.item_discount_percent != null && row.item_discount_percent !== '' && Number(row.item_discount_percent) !== 0 ? Number(row.item_discount_percent) : null) ??
-                                      (qi?.item_discount_percent != null && qi.item_discount_percent !== '' ? Number(qi.item_discount_percent) : null) ?? 0;
-
-        const product_code = row.product_code || qi?.product_code || info.product_code || '';
-        const production_code = row.production_code || qi?.production_code || info.production_code || '';
-        const company_code = row.company_code || qi?.company_code || info.company_code || '';
-        const competitor_company_code = row.competitor_company_code || qi?.competitor_company_code || info.competitor_company_code || '';
-        const uom = row.uom || qi?.uom || info.uom || '';
-        const last_selling_price = Number(row.last_selling_price) || Number(qi?.last_selling_price) || Number(info.last_selling_price) || 0;
-
-        const updated = {
-          ...row,
-          image,
-          product_code,
-          production_code,
-          company_code,
-          competitor_company_code,
-          uom,
-          production_cost,
-          pr,
-          gst_percent,
-          item_discount_percent,
-          last_selling_price,
-        };
-
-        const calc = soLineCalc(updated);
-        updated.rate = Number(row.rate) || Number(qi?.rate) || calc.rate;
-        updated.amount = calc.amount;
-        return updated;
-      })
-    );
-    return fixed;
-  },
-
-  compute: (v, ctx) => {
-    // Recalculate each line: rate = cost*(1+pr%)*(1+gst%), amount = qty*rate*(1-disc%)
-    const items = (v.items || []).map((r) => {
-      const cost = Number(r.production_cost) || 0;
-      const pr = Number(r.pr) || 0;
-      const qty = Number(r.quantity) || 0;
-      const gst = Number(r.gst_percent) || 0;
-      const disc = Number(r.item_discount_percent) || 0;
-      const existingRate = Number(r.rate) || 0;
-      const rate = cost > 0 ? cost * (1 + pr / 100) * (1 + gst / 100) : existingRate;
-      const gross = qty * rate;
-      const discAmt = (gross * disc) / 100;
-      const amount = gross - discAmt;
-      return { ...r, rate, gross_amount: gross, item_discount_amount: discAmt, amount };
-    });
-    const subtotal = items.reduce((s, r) => s + (Number(r.amount) || 0), 0);
-    const discountPct = Math.min(100, Math.max(0, Number(v.discount_percent) || 0));
-    const discountAmt = subtotal * discountPct / 100;
-    const packingCharges = Number(v.packing_charges) || 0;
-    const transportCharges = Number(v.transport_charges) || 0;
-    const taxableAmt = Math.max(0, subtotal - discountAmt) + packingCharges + transportCharges;
-    const gstPct = Math.min(100, Math.max(0, Number(v.gst_percent) || 0));
-    const taxAmt = taxableAmt * gstPct / 100;
-    const belowCost = items.some((r) => {
-      const cost = Number(r.production_cost) || 0;
-      return cost > 0 && (Number(r.rate) || 0) < cost;
-    }) ? 1 : 0;
-    return {
-      top: {
-        subtotal,
-        total_amount: subtotal,
-        discount_amount: discountAmt,
-        packing_charges: packingCharges,
-        transport_charges: transportCharges,
-        taxable_amount: taxableAmt,
-        tax_amount: taxAmt,
-        grand_total: taxableAmt + taxAmt,
-        below_cost: belowCost,
-      },
-      rows: { items },
-    };
-  },
-  banner: belowBanner,
-
-  header: (v) => {
-    const ordered = (v.items || []).reduce((s, r) => s + (Number(r.quantity) || 0), 0);
-    const sent = (v.items || []).reduce((s, r) => s + (Number(r.dispatched_qty) || 0), 0);
-    return ordered && sent ? (
-      <Stack spacing={0.5}>
-        <Typography variant="body2">Dispatched {sent} of {ordered}</Typography>
-        <LinearProgress
-          variant="determinate"
-          value={Math.min(100, (sent / ordered) * 100)}
-          sx={{ height: 8, borderRadius: 4 }}
-        />
-      </Stack>
-    ) : null;
-  },
-  validate: (v) => (v.items?.length ? {} : { items: 'Add at least one item' }),
-  columns: [
-    col('name', 'Order No'),
-    col('customer', 'Customer'),
-    col('order_date', 'Date', 'date'),
-    col('grand_total', 'Grand Total', 'currency'),
-    workflowStatus,
-  ],
-
-  rowActions: [
-    {
-      key: 'approve',
-      label: 'Approve',
-      show: (r, admin) => admin && r.status === 'Pending Approval',
-      run: async (r) => {
-        await runAction('Sales Order', r.name, 'approve');
-        return `${r.name} approved successfully`;
-      },
-    },
-    {
-      key: 'reject',
-      label: 'Reject',
-      show: (r, admin) => admin && r.status === 'Pending Approval',
-      run: async (r) => {
-        const ok = window.confirm(`Reject Sales Order ${r.name}?`);
-        if (!ok) return `${r.name} not rejected.`;
-        await runAction('Sales Order', r.name, 'reject');
-        return `${r.name} rejected.`;
-      },
-    },
-    {
-      key: 'dispatch',
-      label: 'Convert to Dispatch',
-      show: (r) => ['Approved', 'Partially Dispatched'].includes(r.status),
-      run: async (r) => {
-        // 1. Fetch pending items from backend
-        const resp = await runAction('Sales Order', r.name, 'create_dispatch');
-        const pending = resp?.pending_items || [];
-        if (!pending.length) {
-          return 'All items have already been fully dispatched.';
-        }
-        // 2. Open QtyDialog and wait for user input
-        const result = await openQtyDialog(r.name, pending);
-        // result is null if user cancelled, or the success message string
-        return result ?? 'Dispatch cancelled.';
-      },
-    },
-    {
-      key: 'cancel',
-      label: 'Cancel',
-      show: (r, admin) => Boolean(admin) && !['Completed', 'Cancelled'].includes(r.status),
-      run: async (r) => {
-        const ok = window.confirm(`Cancel Sales Order ${r.name}? This cannot be undone.`);
-        if (!ok) return `Sales Order ${r.name} not cancelled.`;
-        await runAction('Sales Order', r.name, 'cancel');
-        return `Sales Order ${r.name} cancelled.`;
-      },
-    },
-    {
-      key: 'download',
-      label: 'Download PDF',
-      show: (r) => true,
-      icon: DownloadRoundedIcon,
-      variant: 'contained',
-      sx: { bgcolor: '#1b5e20', color: '#fff', '&:hover': { bgcolor: '#2e7d32' }, fontWeight: 700, fontSize: '0.72rem', px: 1.2, py: 0.4, mr: 0.5 },
-      run: async (r) => {
-        const doc = await getDoc('Sales Order', r.name);
-        if (!doc) return 'Sales Order not found';
-        generateSalesOrderPDF(doc);
-        return `PDF generated for ${r.name}`;
-      },
-    },
-  ],
-};
-
-// ---- Return dialog state (shared) ------------------------------------------
-let _returnDialogOpen = false;
+// ---- Return dialog state (shared) -----------------------------------------
 let _returnDispatchName = '';
 let _returnResolver = null;
 
@@ -1772,13 +1790,9 @@ const dispatch = {
   ],
 };
 
-// ---- Customer Return ---------------------------------------------------------
-const RETURN_STATUS_COLOR = {
-  Draft: 'default',
-  Confirmed: 'success',
-  Cancelled: 'error',
-};
 
+
+// ---- Customer Return ---------------------------------------------------------
 const customerReturn = {
   doctype: 'Customer Return',
   title: 'Customer Return',
@@ -1869,6 +1883,8 @@ const customerReturn = {
   ],
 };
 
+
+
 //-----------good receipt--------------------------
 const goodsReceipt = {
   doctype: 'Goods Receipt',
@@ -1948,11 +1964,15 @@ const goodsReceipt = {
 };
 
 
+
 //------------------inventory---------------------
-const inventory = {
-  doctype: 'Inventory', title: 'Stock', plural: 'Inventory by stage', readOnlyList: true, subtitle: 'Quantity and weighted-average price per product and stage.',
-  fields: [], columns: [col('product', 'Product'), col('stage', 'Stage'), col('stock', 'Stock', 'number'), col('unit_price', 'Unit price', 'currency'), col('total_amount', 'Value', 'currency')],
-};
+// const inventory = {
+//   doctype: 'Inventory', title: 'Stock', plural: 'Inventory by stage', readOnlyList: true, subtitle: 'Quantity and weighted-average price per product and stage.',
+//   fields: [], columns: [col('product', 'Product'), col('stage', 'Stage'), col('stock', 'Stock', 'number'), col('unit_price', 'Unit price', 'currency'), col('total_amount', 'Value', 'currency')],
+// };
+
+
+
 
 //-----------------CNCmachine--------------------------
 const cncMachine = {
@@ -2037,63 +2057,7 @@ const cncMachineLog = {
   ],
 };
 
-//---------------external grinding log-------------------
-const externalGrindingLog = {
-  doctype: 'External Grinding Log',
-  title: 'External Grinding Tracking',
-  plural: 'External Grinding Logs',
-  subtitle: 'Dispatch outward to external grinding and receipt inward tracking.',
-  fields: [
-    t('job_reference', 'Job / Batch Ref', { required: true }),
-    link('product', 'Product', 'Product', { required: true }),
-    link('vendor', 'Grinding Vendor', 'Vendor', { required: true }),
-    t('challan_no', 'Challan / Dispatch Note #'),
-    date('outward_date', 'Sent Date', { required: true }),
-    num('sent_qty', 'Sent Qty', { positive: true, required: true }),
-    link('uom', 'UOM', 'UOM'),
-    date('inward_date', 'Received Date'),
-    employeeField('CNC'),
-    link('machine', 'Internal Machine', 'CNC Machine', { filter: (r) => r.status === 'Active' }),
-    link('process', 'Process / Operation', 'Process'),
-    sel('shift', 'Shift', ['Morning', 'Evening', 'Night']),
-    num('accepted_qty', 'Accepted / Good Qty', { min: 0 }),
-    num('rejected_qty', 'Rejected Qty', { min: 0 }),
-    ro(num('pending_qty', 'Pending with Vendor')),
-    rejectionReasonField(),
-    sel('rejection_status', 'Rejection Status', productionRejectionStatuses, { default: () => 'Pending Inspection' }),
-    sel('grinding_status', 'Status', ['Dispatched', 'Partially Received', 'Completed', 'Cancelled'], { default: () => 'Dispatched' }),
-    { name: 'remarks', label: 'Remarks', type: 'textarea' },
-  ],
-  compute: (v) => {
-    const sent = Number(v.sent_qty) || 0;
-    const accepted = Number(v.accepted_qty) || 0;
-    const rejected = Number(v.rejected_qty) || 0;
-    const pending = Math.max(0, sent - (accepted + rejected));
-    return { top: { pending_qty: pending } };
-  },
-  validate: (v) => {
-    const e = {};
-    const sent = Number(v.sent_qty) || 0;
-    const accepted = Number(v.accepted_qty) || 0;
-    const rejected = Number(v.rejected_qty) || 0;
-    if (accepted + rejected > sent) {
-      e.accepted_qty = `Accepted + Rejected (${accepted + rejected}) exceeds Sent (${sent})`;
-    }
-    return e;
-  },
-  columns: [
-    col('name', 'ID'),
-    col('outward_date', 'Sent Date', 'date'),
-    col('job_reference', 'Job Ref'),
-    col('product', 'Product'),
-    col('vendor', 'Vendor'),
-    col('sent_qty', 'Sent', 'number'),
-    col('accepted_qty', 'Accepted', 'number'),
-    col('rejected_qty', 'Rejected', 'number'),
-    col('pending_qty', 'Pending', 'number'),
-    col('grinding_status', 'Status'),
-  ],
-};
+
 
 //--------------bondinglog----------------
 const bondingLog = {
@@ -2140,6 +2104,7 @@ const bondingLog = {
     col('target_roll_id', 'Roll Ref'),
   ],
 };
+
 
 
 //----------------coating log-------------------
@@ -2189,6 +2154,8 @@ const coatingLog = {
   ],
 };
 
+
+
 //----------------shortage claim------------------------
 const shortageClaim = {
   doctype: 'Purchase Shortage Claim',
@@ -2222,6 +2189,8 @@ const shortageClaim = {
     col('claim_status', 'Status'),
   ],
 };
+
+
 
 /** Route path -> config. */
 export const RESOURCES = {

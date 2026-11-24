@@ -37,7 +37,7 @@ export async function getPreviousStageUnitCost(prevStage, productName) {
     if (Array.isArray(batches) && batches.length > 0) {
       // Find batches matching the previous stage
       const prevBatches = batches.filter((b) => {
-        const s = Number(b.stage || b.process_step) || (b.name?.startsWith(`BB-${prevStage}-`) ? prevStage : 0);
+        const s = Number(b.stage || b.process_step) || (b.name?.startsWith(`BB-${prevStage}-`) || b.name?.startsWith(`S${prevStage}-BELT-`) ? prevStage : 0);
         return s === prevStage;
       });
 

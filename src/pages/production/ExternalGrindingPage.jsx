@@ -3,7 +3,6 @@ import {
   Alert,
   Box,
   Button,
-  Chip,
   CircularProgress,
   Dialog,
   DialogActions,
@@ -32,7 +31,6 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material';
-import AddCircleOutlineRoundedIcon from '@mui/icons-material/AddCircleOutlineRounded';
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded';
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded';
@@ -43,6 +41,7 @@ import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlin
 import CancelOutlinedIcon from '@mui/icons-material/CancelOutlined';
 import HourglassEmptyRoundedIcon from '@mui/icons-material/HourglassEmptyRounded';
 import FormatListBulletedRoundedIcon from '@mui/icons-material/FormatListBulletedRounded';
+import EditIcon from '@mui/icons-material/Edit';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { call, insertDoc, updateDoc } from '../../api/client';
 import { useUiStore } from '../../stores/uiStore';
@@ -256,7 +255,7 @@ function OutwardDialog({ open, onClose, doc, vendors, products, uoms, processes,
           </Grid>
           <Grid item xs={12} sm={6}>
             <MasterAC label="Employee / Operator" value={form.employee} onChange={setVal('employee')}
-              options={employees} getLabel={(o, opts) => { const r = opts.find((x) => (x.name || x) === o); return r?.employee_name ? `${r.employee_name} (${o})` : o; }} />
+              options={employees} getLabel={(o, opts) => { const r = opts.find((x) => (x.name || x) === o); return r?.label || r?.employee_name || 'Unknown employee'; }} />
           </Grid>
           <Grid item xs={12}>{field('Remarks', 'remarks', 'text', { multiline: true, rows: 2 })}</Grid>
         </Grid>
@@ -296,6 +295,7 @@ function InwardDialog({ open, onClose, doc, activeOutwards, processes, employees
         job_reference: d.job_reference || f.job_reference || '',
         product: d.product || '', vendor: d.vendor || '',
         uom: d.uom || 'PCS', process: d.process || '', batch_no: d.batch_no || '',
+        employee: d.employee || '', shift: d.shift || '',
       }));
     } catch (e) { notify(e.message || 'Could not load outward details', 'error'); }
     finally { setLoadingOW(false); }
@@ -382,9 +382,9 @@ function InwardDialog({ open, onClose, doc, activeOutwards, processes, employees
           {/* Outward entry selector */}
           <Grid item xs={12}>
             <FormControl fullWidth size="small" required error={!!errors.outward_entry} disabled={!isNew}>
-              <InputLabel>Related Outward Entry *</InputLabel>
-              <Select value={form.outward_entry || ''} onChange={(e) => fetchOW(e.target.value)} label="Related Outward Entry *">
-                <MenuItem value=""><em>— Select Outward —</em></MenuItem>
+              <InputLabel>Related Outward Entry </InputLabel>
+              <Select value={form.outward_entry || ''} onChange={(e) => fetchOW(e.target.value)} label="Related Outward Entry ">
+                <MenuItem value="">— Select Outward —</MenuItem>
                 {(activeOutwards || []).map((o) => (
                   <MenuItem key={o.name} value={o.name}>
                     <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
@@ -464,8 +464,8 @@ function InwardDialog({ open, onClose, doc, activeOutwards, processes, employees
           )}
 
           <Grid item xs={12} sm={6}>
-            <MasterAC label="Employee / Operator" value={form.employee} onChange={setVal('employee')}
-              options={employees} getLabel={(o, opts) => { const r = opts.find((x) => (x.name || x) === o); return r?.employee_name ? `${r.employee_name} (${o})` : o; }} />
+            <MasterAC label="Employee" value={form.employee} onChange={setVal('employee')}
+              options={employees} getLabel={(o, opts) => { const r = opts.find((x) => (x.name || x) === o); return r?.label || r?.employee_name || 'Unknown employee'; }} />
           </Grid>
           <Grid item xs={12}>
             <TextField label="Remarks" value={form.remarks || ''} onChange={set('remarks')}
@@ -550,7 +550,7 @@ export default function ExternalGrindingPage() {
 
   const processOpts = useMemo(() => allProcesses.map((p) => p.name).sort(), [allProcesses]);
   const employeeOpts = useMemo(() => allEmployees.map((e) => ({
-    name: e.name, label: e.employee_name ? `${e.employee_name} (${e.name})` : e.name,
+    name: e.name, label: e.employee_name || e.name,
   })), [allEmployees]);
 
   // ─── Tab + search filtering ────────────────────────────────────────────────
@@ -589,6 +589,7 @@ export default function ExternalGrindingPage() {
         <TableCell sx={{ color: '#475569', fontSize: '0.8rem' }}>{row.product || '—'}</TableCell>
         <TableCell sx={{ color: '#475569', fontSize: '0.8rem' }}>{row.batch_no || '—'}</TableCell>
         <TableCell sx={{ color: '#475569', fontSize: '0.8rem' }}>{row.vendor || '—'}</TableCell>
+        <TableCell sx={{ color: '#475569', fontSize: '0.8rem' }}>{row.employee_name || '—'}</TableCell>
 
         {/* Quantities */}
         {tab !== 2 && <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600, color: '#2563eb' }}><NumCell v={row.sent_qty} /></TableCell>}
@@ -607,14 +608,17 @@ export default function ExternalGrindingPage() {
         {/* Actions */}
         <TableCell>
           <Stack direction="row" spacing={0.5}>
-            <Button size="small" variant="text" sx={{ fontSize: '0.72rem', minWidth: 0, px: 1 }}
-              onClick={() => isInward ? openInward(row) : openOutward(row)}>
-              Edit
-            </Button>
+            <IconButton
+              size="small"
+              onClick={() => isInward ? openInward(row) : openOutward(row)}
+              title="Edit"
+              border="outline"
+            >
+              <EditIcon fontSize="small" />
+            </IconButton>
             {!isInward && (
-              <Button size="small" variant="text" color="success" sx={{ fontSize: '0.72rem', minWidth: 0, px: 1 }}
-                onClick={() => openInward(null, row.name)}>
-                +Inward
+              <Button size="small" variant="text" color="success" title="Inward" onClick={() => openInward(null, row.name)}
+                startIcon={<MoveToInboxOutlinedIcon fontSize="small" />}>
               </Button>
             )}
           </Stack>
@@ -631,9 +635,10 @@ export default function ExternalGrindingPage() {
       <TH>Job Ref</TH>
       {tab === 2 && <TH>Outward Ref</TH>}
       <TH>Product</TH>
-      
+
       <TH>Batch</TH>
       <TH>Vendor</TH>
+      <TH>Employee</TH>
       {tab !== 2 && <TH align="right">Sent Qty</TH>}
       {tab !== 1 && <TH align="right">Received</TH>}
       {tab !== 1 && <TH align="right">Accepted</TH>}

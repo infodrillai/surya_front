@@ -61,6 +61,14 @@ export default function BeltBatchHeader({ doc, values, onAdvanceProcess, onOpenC
             />
           </Box>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            {doc?.name && (
+              <Chip
+                size="small"
+                label={doc.name}
+                variant="outlined"
+                sx={{ height: 22, fontSize: 12, fontWeight: 700, borderColor: '#0284c7', color: '#0369a1' }}
+              />
+            )}
             {doc?.status && (
               <Chip
                 size="small"
